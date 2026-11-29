@@ -175,6 +175,7 @@ function parseReview(value, sans) {
 
 export function parseEntry(data) {
   if (!data || typeof data !== 'object' || ![1, FORMAT].includes(data.v)) return null;
+  if (data.legacy !== undefined && typeof data.legacy !== 'boolean') return null;
   if (typeof data.id !== 'string' || data.id === '' || data.id.length > 40) return null;
   if (!Number.isFinite(data.at) || data.at <= 0) return null;
   if (!MODES.includes(data.mode) || !RESULTS.includes(data.result)) return null;
@@ -214,12 +215,12 @@ export function parseEntry(data) {
     variations,
     review,
     revision,
-    legacy: data.v === 1,
+    legacy: data.v === 1 || data.legacy === true,
   };
 }
 
 function storedForm(entry) {
-  const { control, legacy, ...rest } = entry;
+  const { control, ...rest } = entry;
   return {
     v: FORMAT,
     ...rest,
@@ -336,7 +337,7 @@ async function pushParsed(entry) {
   const parsed = parseEntry({ ...entry, v: FORMAT });
   if (!parsed) return null;
   const version = identityVersion;
-  const reply = await call('chess_library_save.php', { body: parsed });
+  const reply = await call('chess_library_save.php', { body: storedForm(parsed) });
   if (version !== identityVersion) return null;
   if (reply?.ok !== true) {
     syncState = {

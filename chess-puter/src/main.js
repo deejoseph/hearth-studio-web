@@ -570,6 +570,7 @@ function libraryEntryFromBoard(end, previous = null) {
     startFen: fenCore(gameOrigin) === fenCore(START_FEN) ? null : gameOrigin,
     variations: getBranches(),
     review: reviewData,
+    legacy: previous?.legacy ?? false,
   };
 }
 

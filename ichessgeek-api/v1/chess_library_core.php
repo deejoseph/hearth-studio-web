@@ -124,6 +124,10 @@ function chess_library_validate($body) {
     if (!in_array($version, [1, 2], true)) {
         return null;
     }
+    if (array_key_exists('legacy', $body) && !is_bool($body['legacy'])) {
+        return null;
+    }
+    $legacy = $version === 1 || ($body['legacy'] ?? false);
     $gameId = $body['id'] ?? null;
     $at = $body['at'] ?? null;
     $mode = $body['mode'] ?? null;
@@ -200,6 +204,7 @@ function chess_library_validate($body) {
         'variations' => $variations,
         'review' => $review,
         'revision' => $revision,
+        'legacy' => $legacy,
     ];
     $json = json_encode($game, JSON_UNESCAPED_UNICODE);
     if ($json === false || strlen($json) > 1048576) {

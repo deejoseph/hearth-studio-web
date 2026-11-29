@@ -45,6 +45,13 @@ $legacy = chess_library_validate($good([
 $assert($legacy !== null, 'legacy v1 record is accepted');
 $assert($legacy['v'] === 2 && $legacy['startFen'] === null && $legacy['variations'] === [], 'v1 extras cannot invent lost position or branches');
 $assert($legacy['revision'] === 1000, 'legacy revision defaults to finished time');
+$assert($legacy['legacy'] === true, 'v1 normalization preserves legacy provenance');
+$assert($game['legacy'] === false, 'ordinary v2 records are not marked legacy');
+$marked = chess_library_validate($good(['legacy' => true]));
+$assert($marked['legacy'] === true, 'v2 payload preserves an explicit legacy marker');
+$assert(chess_library_validate(json_decode(json_encode($marked), true)) === $marked, 'legacy marker survives payload storage round trip');
+$assert(chess_library_validate($good(['legacy' => 'true'])) === null, 'non-boolean legacy marker is rejected');
+$assert(chess_library_validate($good(['legacy' => 1])) === null, 'integer legacy marker is rejected');
 
 $full = chess_library_validate($good([
     'startFen' => '8/8/8/8/8/8/8/8 w - - 0 1',
@@ -95,7 +102,11 @@ $row = [
     'sans' => '["e4","e5"]', 'result' => '*', 'white_name' => 'A', 'black_name' => 'B',
     'control_initial' => null, 'control_increment' => null, 'termination' => 'unfinished', 'revision' => 3000,
 ];
-$assert(chess_library_game($row)['id'] === 'old', 'legacy SQL row without payload is read as v2');
+$oldGame = chess_library_game($row);
+$assert($oldGame['id'] === 'old', 'legacy SQL row without payload is read as v2');
+$assert($oldGame['legacy'] === true, 'legacy SQL fallback preserves provenance');
+$row['payload'] = json_encode($marked);
+$assert(chess_library_game($row) === $marked, 'stored v2 payload preserves provenance when listed');
 
 if ($failures) {
     fwrite(STDERR, implode("\n", $failures) . "\n");

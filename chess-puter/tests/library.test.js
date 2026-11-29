@@ -8,6 +8,7 @@ import {
   loadLibrary,
   parseEntry,
   pendingLibraryCount,
+  pushToServer,
   removeEntry,
   setLibraryPlayer,
   syncFromServer,
@@ -152,6 +153,15 @@ describe('parseEntry', () => {
     expect(source.sans).toHaveLength(3);
   });
 
+  it('recognizes v1 provenance and a preserved marker in normalized v2 records', () => {
+    expect(withPatch({ v: 1, legacy: false })).toMatchObject({ legacy: true, startFen: null });
+    expect(withPatch({ legacy: true })).toMatchObject({ legacy: true });
+    expect(withPatch({ legacy: false }).legacy).toBe(false);
+    expect(withPatch({ legacy: undefined }).legacy).toBe(false);
+    expect(withPatch({ legacy: 'true' })).toBe(null);
+    expect(withPatch({ legacy: 1 })).toBe(null);
+  });
+
   it('rejects another version and anything that is not an object', () => {
     expect(withPatch({ v: 3 })).toBe(null);
     expect(withPatch({ v: undefined })).toBe(null);
@@ -289,6 +299,13 @@ describe('addEntry', () => {
     expect(loadLibrary()[0].control).toEqual({ initial: 300000, increment: 3000 });
   });
 
+  it('keeps legacy provenance when a v1 row is rewritten as v2', () => {
+    addEntry(parseEntry({ ...valid(), v: 1 }));
+    expect(store.written()[0]).toMatchObject({ v: 2, legacy: true, startFen: null });
+    expect(JSON.parse(store.getItem('chess-library:pending:1')).g1).toMatchObject({ v: 2, legacy: true });
+    expect(loadLibrary()[0].legacy).toBe(true);
+  });
+
   it('refuses to store an entry that is not a game', () => {
     addEntry({ ...valid(), mode: 'nonsense' });
     expect(store.written()).toBe(null);
@@ -378,6 +395,27 @@ describe('lossless v2 records', () => {
 });
 
 describe('sync outbox and conflicts', () => {
+  it('keeps legacy provenance through save and a fresh device sync', async () => {
+    let normalized = null;
+    const modern = { ...valid(), id: 'modern', at: 1766000001000, legacy: false };
+    const fetch = vi.fn(async (_url, options) => {
+      if (options?.method === 'GET') return response({ ok: true, games: [normalized, modern] });
+      normalized = { ...JSON.parse(options.body), legacy: true };
+      return response({ ok: true, game: normalized });
+    });
+    vi.stubGlobal('fetch', fetch);
+
+    addEntry(parseEntry({ ...valid(), v: 1 }));
+    expect(await pushToServer(loadLibrary()[0])).toBe(true);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ v: 2, legacy: true });
+    expect(loadLibrary()[0].legacy).toBe(true);
+
+    setLibraryPlayer(2);
+    await syncFromServer();
+    expect(loadLibrary().find((entry) => entry.id === 'g1')).toMatchObject({ legacy: true, startFen: null });
+    expect(loadLibrary().find((entry) => entry.id === 'modern').legacy).toBe(false);
+  });
+
   it('keeps an unsynced game beyond the 60-game cache and retries it', async () => {
     const latest = { ...valid(), id: 'latest', at: Date.now() + 10000 };
     addEntry(latest);
