@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASIC_PROBLEMS } from '../src/game/basicProblems.js';
 import {
-  getProgress, recordAttempt, saveProblemSet, saveReviewProblems, setTacticsPlayer,
+  getProgress, getProblemSet, getProblemSetNames, getTacticsProgress, recordAttempt,
+  replaceTacticsProgress, saveProblemSet, saveReviewProblems, setTacticsPlayer,
 } from '../src/game/tacticsStore.js';
 import { mountTacticsPanel } from '../src/ui/tacticsPanel.js';
 
@@ -22,6 +23,7 @@ function fakeNode(name = '', text = '') {
     disabled: false,
     checked: false,
     value: '',
+    style: {},
     _text: text,
     classList: {
       add: (value) => classes.add(value),
@@ -33,7 +35,7 @@ function fakeNode(name = '', text = '') {
       listeners.set(type, fn);
     },
     emit(type, event = {}) {
-      listeners.get(type)?.(event);
+      return listeners.get(type)?.(event);
     },
     append(...kids) {
       node.children.push(...kids);
@@ -47,6 +49,7 @@ function fakeNode(name = '', text = '') {
       node.children.push(...kids);
     },
     focus() {},
+    select() {},
     setSelectionRange() {},
     remove() {
       node.removed = true;
@@ -69,6 +72,9 @@ function fakeNode(name = '', text = '') {
 }
 
 function findAll(node, predicate) {
+  if (node.children.some((child) => !child)) {
+    throw new Error(`Missing child under ${node.name}: ${JSON.stringify(node.children.map((child) => child?.name))}`);
+  }
   return [node, ...node.children.flatMap((child) => findAll(child, predicate))]
     .filter(predicate);
 }
@@ -90,7 +96,10 @@ function reviewButton(container) {
   return findAll(container, (node) => node.className === 'btn btn-primary btn-sm tactics-review-btn')[0];
 }
 
-function mount({ canManage = false, importContainer = null, problems = BASIC_PROBLEMS, onProgress = () => {} } = {}) {
+function mount({
+  canManage = false, importContainer = null, problems = BASIC_PROBLEMS, onProgress = () => {},
+  onSharedClose = () => {}, getPlayer = () => null, openAccount = () => {}, showToast = () => {}, fetchImpl, setFen,
+} = {}) {
   const container = fakeNode('div');
   const importRoot = importContainer ?? fakeNode('div');
   const positions = [];
@@ -103,7 +112,12 @@ function mount({ canManage = false, importContainer = null, problems = BASIC_PRO
     importContainer: importRoot,
     problems,
     onProgress,
-    setFen: (fen) => positions.push(fen),
+    onSharedClose,
+    getPlayer,
+    openAccount,
+    showToast,
+    fetchImpl,
+    setFen: setFen ?? ((fen) => positions.push(fen)),
     getFen: () => START_FEN,
   });
   return { container, importContainer: importRoot, panel, positions };
@@ -167,7 +181,7 @@ describe('公开解题与教练管理', () => {
     const importContainer = fakeNode('div');
     const { container, panel } = mount({ canManage: true, importContainer });
     const importSection = importContainer.children[0];
-    expect(container.children).toHaveLength(3);
+    expect(container.children).toHaveLength(4);
     expect(importSection.className).toBe('tactics-more tactics-import');
     expect(importSection.hidden).toBe(false);
     expect(importSection.open).toBe(true);
@@ -240,6 +254,210 @@ describe('公开解题与教练管理', () => {
     }
     expect(new Set(custom.map((child) => child.textContent)))
       .toEqual(new Set(['我的题目', '请找到最佳走法。', '我的标签']));
+  });
+});
+
+describe('题单分享', () => {
+  const problem = { id: 'shared-a', title: '分享题', fen: START_FEN, solution: ['e2e4'], difficulty: 1000 };
+
+  function button(container, text) {
+    return findAll(container, (node) => node.name === 'button' && node.textContent === text)[0];
+  }
+
+  function jsonReply(value, status = 200) {
+    return new Response(JSON.stringify(value), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  it('接收分享题单后可直接练习、另存和关闭', () => {
+    const showToast = vi.fn();
+    const onSharedClose = vi.fn();
+    const { container, panel, positions } = mount({ problems: [], showToast, onSharedClose });
+    const sharedRoot = findAll(container, (node) => node.className === 'tactics-shared')[0];
+    const courseware = { ownerId: 9, name: '基础训练', problemSet: { name: '基础训练', problems: [problem] } };
+
+    expect(panel.openShared(courseware)).toBe(true);
+    expect(sharedRoot.hidden).toBe(false);
+    expect(panel.getState()).toMatchObject({ currentProblemId: problem.id, status: 'solving' });
+    expect(positions).toEqual([START_FEN]);
+    expect(panel.checkMove('e2e4')).toBe(true);
+
+    button(container, '另存为我的题单').emit('click');
+    expect(getProblemSetNames()).toEqual(['基础训练']);
+    expect(getProblemSet('基础训练').problems).toEqual([problem]);
+    expect(getProblemSet('基础训练')).not.toHaveProperty('shareToken');
+    expect(showToast).toHaveBeenCalledWith('已另存为「基础训练」');
+
+    button(container, '关闭分享题单').emit('click');
+    expect(sharedRoot.hidden).toBe(true);
+    expect(onSharedClose).toHaveBeenCalledTimes(1);
+    expect(panel.openShared({ ...courseware, problemSet: { problems: [] } })).toBe(false);
+    panel.destroy();
+  });
+
+  it('分享题单含坏 FEN 时整份拒绝，已打开的题单仍可继续使用', () => {
+    const { container, panel } = mount({ problems: [] });
+    const sharedRoot = findAll(container, (node) => node.className === 'tactics-shared')[0];
+    const courseware = { ownerId: 9, name: '基础训练', problemSet: { problems: [problem] } };
+    expect(panel.openShared(courseware)).toBe(true);
+    const before = panel.getState();
+
+    expect(panel.openShared({
+      ...courseware,
+      problemSet: { problems: [problem, { ...problem, id: 'broken', fen: 'not-a-fen' }] },
+    })).toBe(false);
+    expect(panel.openShared({
+      ...courseware,
+      problemSet: { problems: [{ ...problem, fen: '8/8/8/8/8/8/8/8 w - - 0 1' }] },
+    })).toBe(false);
+    expect(panel.getState()).toEqual(before);
+    expect(sharedRoot.hidden).toBe(false);
+    panel.closeShared();
+    expect(sharedRoot.hidden).toBe(true);
+    expect(panel.openShared(courseware)).toBe(true);
+    button(container, '关闭分享题单').emit('click');
+    expect(sharedRoot.hidden).toBe(true);
+    panel.destroy();
+  });
+
+  it('摆棋盘异常只结束当前选题，不让面板失效', () => {
+    let fail = true;
+    const showToast = vi.fn();
+    const { panel } = mount({
+      problems: [problem],
+      showToast,
+      setFen: () => {
+        if (fail) throw new Error('board unavailable');
+      },
+    });
+    expect(panel.getState().status).toBe('idle');
+    expect(showToast).toHaveBeenCalledWith('棋盘暂时没能摆好，请重试。');
+
+    fail = false;
+    panel.selectProblemById(problem.id);
+    expect(panel.getState()).toMatchObject({ currentProblemId: problem.id, status: 'solving' });
+    panel.destroy();
+  });
+
+  it('游客点发布先打开登录，不发出分享请求', async () => {
+    saveProblemSet('基础训练', [problem]);
+    const openAccount = vi.fn();
+    const showToast = vi.fn();
+    const fetchImpl = vi.fn();
+    const { container, panel } = mount({
+      canManage: false,
+      getPlayer: () => null,
+      openAccount,
+      showToast,
+      fetchImpl,
+    });
+
+    await button(container, '发布链接').emit('click');
+    expect(openAccount).toHaveBeenCalledWith('signin');
+    expect(showToast).toHaveBeenCalledWith('先登录再发布题单。');
+    expect(fetchImpl).not.toHaveBeenCalled();
+    panel.destroy();
+  });
+
+  it('剪贴板权限被拒时使用备用复制，并清理临时输入框', async () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', [problem]);
+    const snapshot = getTacticsProgress();
+    snapshot.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    expect(replaceTacticsProgress(snapshot)).toBe(true);
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    vi.stubGlobal('location', { href: 'https://example.test/chess/?lang=zh' });
+    const showToast = vi.fn();
+    const { container, panel } = mount({
+      canManage: true,
+      problems: [problem],
+      getPlayer: () => ({ id: 1 }),
+      showToast,
+    });
+    document.body = fakeNode('body');
+    document.execCommand = vi.fn(() => true);
+
+    await button(container, '复制链接').emit('click');
+    expect(document.execCommand).toHaveBeenCalledWith('copy');
+    expect(document.body.children[0].removed).toBe(true);
+    expect(document.body.children[0].value).toContain(`courseware=1.${'a'.repeat(43)}`);
+    expect(showToast).toHaveBeenLastCalledWith('题单链接已复制。');
+
+    document.execCommand = vi.fn(() => false);
+    await button(container, '复制链接').emit('click');
+    expect(document.body.children[1].removed).toBe(true);
+    expect(showToast).toHaveBeenLastCalledWith('复制没成功 —— 请选中链接手动复制。');
+    panel.destroy();
+  });
+
+  it('教练可发布、复制、更换和撤销链接，旧链接随之失效', async () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', [problem]);
+    let server = getTacticsProgress();
+    let revision = Math.max(
+      server.sync.revision,
+      ...Object.values(server.sync.records.problemSets),
+    );
+    server.sync.dirty = false;
+    server.sync.revision = ++revision;
+    const baseRevision = revision;
+    const requests = [];
+    const fetchImpl = vi.fn(async (url, init) => {
+      requests.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null });
+      if (url.includes('chess_progress_save.php') || url.includes('chess_progress_get.php')) {
+        return jsonReply({ ok: true, progress: server });
+      }
+      if (url.includes('chess_courseware_publish.php')) {
+        const { action } = init.body ? JSON.parse(init.body) : {};
+        if (action === 'revoke') delete server.problemSets.基础训练.shareToken;
+        else server.problemSets.基础训练.shareToken = (action === 'publish' ? 'a' : 'b').repeat(43);
+        server.sync.records.problemSets.基础训练 = ++revision;
+        server.sync.revision = revision;
+        server.sync.dirty = false;
+        return jsonReply({ ok: true, progress: server });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    vi.stubGlobal('location', { href: 'https://example.test/chess/?lang=zh' });
+    const showToast = vi.fn();
+    const { container, panel } = mount({
+      canManage: true,
+      problems: [problem],
+      getPlayer: () => ({ id: 1 }),
+      showToast,
+      fetchImpl,
+    });
+
+    await button(container, '发布链接').emit('click');
+    expect(getProblemSet('基础训练').shareToken).toBe('a'.repeat(43));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(new URL(writeText.mock.calls[0][0]).searchParams.get('courseware'))
+      .toBe(`1.${'a'.repeat(43)}`);
+
+    await button(container, '更换链接').emit('click');
+    expect(getProblemSet('基础训练').shareToken).toBe('b'.repeat(43));
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(new URL(writeText.mock.calls[1][0]).searchParams.get('courseware'))
+      .toBe(`1.${'b'.repeat(43)}`);
+
+    await button(container, '撤销').emit('click');
+    expect(getProblemSet('基础训练')).not.toHaveProperty('shareToken');
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(button(container, '发布链接')).toBeDefined();
+    expect(showToast).toHaveBeenLastCalledWith('分享已撤销，旧链接已失效。');
+
+    const shares = requests.filter((request) => request.url.includes('chess_courseware_publish.php'));
+    expect(shares.map((request) => request.body)).toEqual([
+      { name: '基础训练', action: 'publish', revision: baseRevision },
+      { name: '基础训练', action: 'rotate', revision: baseRevision + 1 },
+      { name: '基础训练', action: 'revoke', revision: baseRevision + 2 },
+    ]);
+    expect(shares.every((request) => request.method === 'POST')).toBe(true);
+    panel.destroy();
   });
 });
 

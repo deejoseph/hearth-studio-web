@@ -48,10 +48,14 @@ function collectionMap(snapshot, kind) {
   return new Map(Object.entries(snapshot[kind]));
 }
 
+function setEntry(target, id, value) {
+  Object.defineProperty(target, id, { value, writable: true, enumerable: true, configurable: true });
+}
+
 function putValue(snapshot, kind, id, value) {
   if (kind === 'favorites' || kind === 'readTopics') snapshot[kind].push(id);
   else if (kind === 'reviewProblems') snapshot[kind].push(value);
-  else snapshot[kind][id] = value;
+  else setEntry(snapshot[kind], id, value);
 }
 
 export function isProgressSnapshot(value) {
@@ -72,7 +76,10 @@ export function isProgressSnapshot(value) {
       if (!records.has(id) || !isRevision(revision)) return false;
     }
     for (const [id, revision] of Object.entries(value.sync.deleted[kind])) {
-      if (!isRevision(revision) || revision >= (value.sync.records[kind][id] ?? MAX_REVISION)) return false;
+      const liveRevision = Object.hasOwn(value.sync.records[kind], id)
+        ? value.sync.records[kind][id]
+        : MAX_REVISION;
+      if (!isRevision(revision) || revision >= liveRevision) return false;
     }
   }
   return value.reviewProblems.every((problem) => isMap(problem) && typeof problem.id === 'string');
@@ -104,7 +111,7 @@ export function prepareProgress(data, { dirty = false } = {}) {
   for (const kind of PROGRESS_KINDS) {
     for (const [id, value] of collectionMap(snapshot, kind)) {
       const revision = revisionHint(kind, id, value);
-      snapshot.sync.records[kind][id] = revision;
+      setEntry(snapshot.sync.records[kind], id, revision);
       latest = Math.max(latest, revision);
     }
   }
@@ -131,7 +138,7 @@ export function nextProgressRevision(snapshot) {
 
 export function markProgressRecord(snapshot, kind, id) {
   const revision = nextProgressRevision(snapshot);
-  snapshot.sync.records[kind][id] = revision;
+  setEntry(snapshot.sync.records[kind], id, revision);
   delete snapshot.sync.deleted[kind][id];
   snapshot.sync.dirty = true;
   return revision;
@@ -140,7 +147,7 @@ export function markProgressRecord(snapshot, kind, id) {
 export function markProgressDeleted(snapshot, kind, id) {
   const revision = nextProgressRevision(snapshot);
   delete snapshot.sync.records[kind][id];
-  snapshot.sync.deleted[kind][id] = revision;
+  setEntry(snapshot.sync.deleted[kind], id, revision);
   snapshot.sync.dirty = true;
   return revision;
 }
@@ -175,10 +182,10 @@ export function mergeProgress(current, incoming, { now = Date.now() } = {}) {
       const rightLive = right.has(id);
       const leftRevision = leftLive
         ? current.sync.records[kind][id]
-        : (current.sync.deleted[kind][id] ?? 0);
+        : (Object.hasOwn(current.sync.deleted[kind], id) ? current.sync.deleted[kind][id] : 0);
       const rightRevision = rightLive
         ? incoming.sync.records[kind][id]
-        : (incoming.sync.deleted[kind][id] ?? 0);
+        : (Object.hasOwn(incoming.sync.deleted[kind], id) ? incoming.sync.deleted[kind][id] : 0);
       if (!leftRevision && !rightRevision) continue;
       const takeRight = rightRevision > leftRevision;
       let revision = Math.max(leftRevision, rightRevision);
@@ -202,10 +209,10 @@ export function mergeProgress(current, incoming, { now = Date.now() } = {}) {
 
       if (!deleted && revision <= out.sync.clearRevision) deleted = true;
       if (deleted) {
-        if (revision > out.sync.clearRevision) out.sync.deleted[kind][id] = revision;
+        if (revision > out.sync.clearRevision) setEntry(out.sync.deleted[kind], id, revision);
       } else {
         putValue(out, kind, id, value);
-        out.sync.records[kind][id] = revision;
+        setEntry(out.sync.records[kind], id, revision);
       }
     }
   }
@@ -227,4 +234,23 @@ export function mergeProgress(current, incoming, { now = Date.now() } = {}) {
     out.sync.ratingRevision = 0;
   }
   return { snapshot: out, conflicts };
+}
+
+export function mergeServerProgress(current, incoming, options) {
+  if (!isProgressSnapshot(current) || !isProgressSnapshot(incoming)) {
+    return mergeProgress(current, incoming, options);
+  }
+  const local = cloneProgress(current);
+  const server = cloneProgress(incoming);
+  if (options?.preserveShares) {
+    for (const set of Object.values(server.problemSets)) delete set.shareToken;
+    return mergeProgress(local, server, options);
+  }
+  for (const set of Object.values(local.problemSets)) {
+    const serverSet = Object.hasOwn(server.problemSets, set.name) ? server.problemSets[set.name] : null;
+    const token = serverSet?.shareToken;
+    if (token) set.shareToken = token;
+    else delete set.shareToken;
+  }
+  return mergeProgress(local, server, options);
 }

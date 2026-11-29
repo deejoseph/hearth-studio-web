@@ -26,26 +26,27 @@ if (!$check['ok']) {
 }
 
 $conn = chess_db();
+chess_coach_standing_schema($conn);
 
 try {
-    if (chess_player_is_revoked($conn, $playerId)) {
-        chess_err('coach_revoked');
-    }
-    if (chess_player_can_teach($conn, $playerId)) {
-        chess_err('already_teacher');
-    }
-    if (!chess_app_submit($conn, $playerId, $check['intro'])) {
-        chess_err('server');
-    }
-    $row = chess_app_read($conn, $playerId);
-    if ($row === null) {
-        // 写成功了又读不到：库在中间出了别的事，不能报"交好了"
-        error_log('chess coach app: written but missing for player ' . $playerId);
-        chess_err('server');
-    }
+    $result = chess_transaction_retry($conn, static function () use ($conn, $playerId, $check) {
+        $eligibility = chess_lock_coach_eligibility($conn, $playerId);
+        $problem = chess_locked_coach_problem($eligibility);
+        if ($problem === 'coach_revoked') return ['error' => 'coach_revoked'];
+        if ($problem === null) return ['error' => 'already_teacher'];
+        if (!chess_app_submit($conn, $playerId, $check['intro'])) {
+            throw new RuntimeException('coach application submit failed');
+        }
+        $row = chess_app_read($conn, $playerId);
+        if ($row === null) {
+            throw new RuntimeException('coach application missing after submit');
+        }
+        return ['row' => $row];
+    });
+    if (isset($result['error'])) chess_err($result['error']);
     chess_json([
         'ok' => true,
-        'app' => coach_app_public($row),
+        'app' => coach_app_public($result['row']),
         // 刚交完一定是待审 —— 直接从库里那一行算，不写死 false，
         // 免得哪天状态机改了这里还在报旧值。
         'can_teach' => chess_player_can_teach($conn, $playerId),

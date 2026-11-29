@@ -110,6 +110,11 @@ const CHESS_ERRORS = [
     'nothing_to_undo' => ['主线已经没有可以撤回的走法了', 409],
     'bad_branch' => ['这条支线的起点或走法不对', 400],
 
+    // 已保存题单的只读分享。链接本身是高熵凭证，失效统一说没找到。
+    'bad_courseware' => ['这份题单分享请求不对，请重新打开链接', 400],
+    'no_such_courseware' => ['没有这份分享题单，可能已被撤销或更换链接', 404],
+    'stale_progress' => ['学习进度刚有更新，请同步后再试', 409],
+
     // 教练偏好（P3）。界面按 code + field 出句子，中文只当兜底。
     'bad_pref' => ['这些选项里有一项不对，请再检查一遍', 400],
     'long_note' => ['说明太长了，请缩到 ' . COACH_NOTE_MAX . ' 个字以内', 400],
@@ -213,10 +218,14 @@ function chess_client_ip() {
 /** 死锁只重试整个事务，避免其中一半写入留下来。 */
 function chess_transaction_retry($conn, callable $operation, $attempts = 3) {
     for ($try = 1; $try <= $attempts; $try++) {
-        $conn->begin_transaction();
+        if (!$conn->begin_transaction()) {
+            throw new RuntimeException('transaction start failed');
+        }
         try {
             $result = $operation();
-            $conn->commit();
+            if (!$conn->commit()) {
+                throw new RuntimeException('transaction commit failed');
+            }
             return $result;
         } catch (Throwable $e) {
             $errno = (int) $conn->errno;
@@ -1582,17 +1591,19 @@ function chess_player_standing($conn, $playerId) {
     return $row;
 }
 
-function chess_lock_player_standing($conn, $playerId) {
-    $stmt = $conn->prepare("INSERT INTO chess_coach_standing
-        (player_id, status, was_coach, created_at, updated_at)
-        VALUES (?, 'active', 1, NOW(), NOW())
-        ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)");
-    $stmt->bind_param("i", $playerId);
-    if (!$stmt->execute()) {
+function chess_lock_player_standing($conn, $playerId, $create = true) {
+    if ($create) {
+        $stmt = $conn->prepare("INSERT INTO chess_coach_standing
+            (player_id, status, was_coach, created_at, updated_at)
+            VALUES (?, 'active', 0, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)");
+        $stmt->bind_param("i", $playerId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new RuntimeException('standing lock failed');
+        }
         $stmt->close();
-        throw new RuntimeException('standing lock failed');
     }
-    $stmt->close();
     $stmt = $conn->prepare("SELECT player_id, status, was_coach, revoked_at, revoked_by,
             revoke_complaint_id, reason, restored_at, restored_by, restore_reason, updated_at
         FROM chess_coach_standing WHERE player_id = ? LIMIT 1 FOR UPDATE");
@@ -1604,6 +1615,31 @@ function chess_lock_player_standing($conn, $playerId) {
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     return $row;
+}
+
+function chess_lock_coach_eligibility($conn, $playerId, $createStanding = true) {
+    $standing = chess_lock_player_standing($conn, $playerId, $createStanding);
+    chess_app_schema($conn);
+    $stmt = $conn->prepare("SELECT status FROM chess_coach_apps WHERE player_id = ? LIMIT 1 FOR UPDATE");
+    if (!$stmt) throw new RuntimeException('coach application lock failed');
+    $stmt->bind_param('i', $playerId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('coach application lock failed');
+    }
+    $app = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return [
+        'standing' => $standing,
+        'appStatus' => $app['status'] ?? null,
+        'admin' => chess_player_is_admin($conn, $playerId, $createStanding),
+    ];
+}
+
+function chess_locked_coach_problem(array $eligibility) {
+    if (coach_standing_is_revoked($eligibility['standing'])) return 'coach_revoked';
+    return coach_eligible($eligibility['appStatus'], $eligibility['admin'], $eligibility['standing'])
+        ? null : 'teacher_only';
 }
 
 function chess_coach_standing_mark($conn, $playerId) {
@@ -2147,7 +2183,7 @@ function chess_app_is_teacher($conn, $playerId) {
  * 表不在时回 false 而不是让请求失败：admin_users 是后台那套的资产，
  * 万一哪天它换了地方，下棋不该跟着一起 500。
  */
-function chess_player_is_admin($conn, $playerId) {
+function chess_player_is_admin($conn, $playerId, $markStanding = true) {
     static $hasTable = null;
     static $seen = [];
     $playerId = (int) $playerId;
@@ -2159,6 +2195,7 @@ function chess_player_is_admin($conn, $playerId) {
     }
     if ($hasTable === null) {
         $result = $conn->query("SHOW TABLES LIKE 'admin_users'");
+        if ($result === false) throw new RuntimeException('admin table check failed');
         $hasTable = $result instanceof mysqli_result && $result->num_rows > 0;
     }
     if (!$hasTable) {
@@ -2169,13 +2206,16 @@ function chess_player_is_admin($conn, $playerId) {
         WHERE p.id = ? LIMIT 1");
     if ($stmt === false) {
         error_log('chess admin check: prepare failed: ' . $conn->error);
-        return $seen[$playerId] = false;
+        throw new RuntimeException('admin check failed');
     }
     $stmt->bind_param("i", $playerId);
-    $stmt->execute();
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('admin check failed');
+    }
     $found = $stmt->get_result()->fetch_assoc() !== null;
     $stmt->close();
-    if ($found) {
+    if ($found && $markStanding) {
         chess_coach_standing_mark($conn, $playerId);
     }
     return $seen[$playerId] = $found;

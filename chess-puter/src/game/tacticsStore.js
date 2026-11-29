@@ -13,6 +13,7 @@ import {
   isProgressSnapshot,
   markProgressDeleted,
   markProgressRecord,
+  mergeServerProgress,
   nextProgressRevision,
   prepareProgress,
 } from './progressMerge.js';
@@ -24,6 +25,7 @@ let playerId = null;
 let initialized = false;
 let identityVersion = 0;
 let mutationVersion = 0;
+let shareVersion = 0;
 const listeners = new Set();
 
 function notifyStore() {
@@ -86,13 +88,27 @@ export function getTacticsProgress() {
 }
 
 export function getTacticsSyncIdentity() {
-  return { playerId, identityVersion, mutationVersion };
+  return { playerId, identityVersion, mutationVersion, shareVersion };
+}
+
+function sameShareState(left, right) {
+  const names = new Set([...Object.keys(left.problemSets), ...Object.keys(right.problemSets)]);
+  for (const name of names) {
+    const leftToken = Object.hasOwn(left.problemSets, name) ? left.problemSets[name]?.shareToken ?? null : null;
+    const rightToken = Object.hasOwn(right.problemSets, name) ? right.problemSets[name]?.shareToken ?? null : null;
+    if (leftToken !== rightToken) return false;
+  }
+  return true;
 }
 
 export function replaceTacticsProgress(snapshot, { dirty = false, identityVersion: expected } = {}) {
   if (!isProgressSnapshot(snapshot) || (expected !== undefined && expected !== identityVersion)) return false;
+  const sharesChanged = !sameShareState(getTacticsProgress(), snapshot);
   const saved = writeStore(prepareProgress(snapshot, { dirty }));
-  if (saved) notifyStore();
+  if (saved) {
+    if (sharesChanged) shareVersion += 1;
+    notifyStore();
+  }
   return saved;
 }
 
@@ -142,8 +158,13 @@ export function getFavorites() {
  */
 export function recordAttempt(problemId, solved) {
   const store = loadStore();
-  if (!store.progress[problemId]) {
-    store.progress[problemId] = { attempts: 0, solved: false, lastAttempt: null };
+  if (!Object.hasOwn(store.progress, problemId)) {
+    Object.defineProperty(store.progress, problemId, {
+      value: { attempts: 0, solved: false, lastAttempt: null },
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
   }
   const prog = store.progress[problemId];
   prog.attempts++;
@@ -162,7 +183,7 @@ export function recordAttempt(problemId, solved) {
  */
 export function getProgress(problemId) {
   const store = loadStore();
-  return store.progress[problemId] || null;
+  return Object.hasOwn(store.progress, problemId) ? store.progress[problemId] : null;
 }
 
 /**
@@ -177,7 +198,11 @@ export function getAllProgress() {
 export function getMistakeQueue(problems) {
   const store = loadStore();
   return problems
-    .map((problem, index) => ({ problem, index, progress: store.progress[problem.id] }))
+    .map((problem, index) => ({
+      problem,
+      index,
+      progress: Object.hasOwn(store.progress, problem.id) ? store.progress[problem.id] : null,
+    }))
     .filter(({ progress }) => progress && progress.attempts > 0 && !progress.solved)
     .sort((a, b) =>
       b.progress.attempts - a.progress.attempts ||
@@ -217,14 +242,51 @@ export function resetProgress(problemId) {
  */
 export function saveProblemSet(name, problems) {
   const store = loadStore();
-  store.problemSets[name] = {
-    name,
-    count: problems.length,
-    savedAt: Date.now(),
-    problems,
-  };
+  const previous = Object.hasOwn(store.problemSets, name) ? store.problemSets[name] : null;
+  const shareToken = previous?.shareToken;
+  Object.defineProperty(store.problemSets, name, {
+    value: {
+      name,
+      count: problems.length,
+      savedAt: Date.now(),
+      problems,
+    },
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+  if (shareToken) store.problemSets[name].shareToken = shareToken;
   markProgressRecord(store, 'problemSets', name);
   saveStore(store);
+}
+
+export function getProblemSet(name) {
+  const store = loadStore();
+  return Object.hasOwn(store.problemSets, name) ? store.problemSets[name] : null;
+}
+
+export function saveSharedProblemSet(name, problems) {
+  const store = loadStore();
+  let target = name;
+  let suffix = 2;
+  while (Object.hasOwn(store.problemSets, target)) target = `${name} ${suffix++}`;
+  saveProblemSet(target, problems.map((problem) => ({ ...problem })));
+  return target;
+}
+
+export function applySharedProgress(snapshot, before) {
+  if (!isProgressSnapshot(snapshot)) return false;
+  const identity = getTacticsSyncIdentity();
+  if (identity.playerId !== before.playerId || identity.identityVersion !== before.identityVersion
+    || identity.shareVersion !== before.shareVersion) return false;
+  const current = getTacticsProgress();
+  const changed = identity.mutationVersion !== before.mutationVersion;
+  const { snapshot: merged, conflicts } = mergeServerProgress(current, snapshot);
+  merged.sync.dirty = changed || conflicts.length > 0;
+  return replaceTacticsProgress(merged, {
+    dirty: merged.sync.dirty,
+    identityVersion: before.identityVersion,
+  });
 }
 
 export function getReviewProblems() {
@@ -258,7 +320,7 @@ export function getProblemSetNames() {
  */
 export function loadProblemSet(name) {
   const store = loadStore();
-  const set = store.problemSets[name];
+  const set = Object.hasOwn(store.problemSets, name) ? store.problemSets[name] : null;
   return set ? set.problems : null;
 }
 

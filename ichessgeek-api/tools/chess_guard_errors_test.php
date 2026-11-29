@@ -104,7 +104,8 @@ $codes = [];
 $endpointFiles = array_merge(
     [__DIR__ . '/../v1/chess_guard.php'],
     glob(__DIR__ . '/../v1/chess_class_*.php'),
-    glob(__DIR__ . '/../v1/chess_coach_*.php')
+    glob(__DIR__ . '/../v1/chess_coach_*.php'),
+    glob(__DIR__ . '/../v1/chess_courseware_*.php')
 );
 foreach ($endpointFiles as $file) {
     $source = (string) file_get_contents($file);
@@ -147,6 +148,35 @@ $appSelect = strpos($appSource, 'SELECT status FROM chess_coach_apps');
 $assert($appLock !== false && $appSelect !== false && $appLock < $appSelect,
     '申请审批先锁资格行再锁申请行，避免与课堂动作形成反向锁序');
 $assert(strpos($appSource, 'chess_transaction_retry(') !== false, '申请审批重试死锁');
+$assert(strpos($appSource, "if (\$next === 'approved' && !chess_coach_standing_mark(") !== false,
+    '只有审批通过才写入曾任教练标记');
+$standingStart = strpos($guard, 'function chess_lock_player_standing(');
+$standingEnd = strpos($guard, 'function chess_lock_coach_eligibility(', $standingStart);
+$standingSource = substr($guard, $standingStart, $standingEnd - $standingStart);
+$assert(strpos($standingSource, "VALUES (?, 'active', 0, NOW(), NOW())") !== false,
+    '资格锁的新占位行不能把首次申请者标成曾任教练');
+$appSave = (string) file_get_contents(__DIR__ . '/../v1/chess_coach_app_save.php');
+$assert(strpos($appSave, 'chess_lock_coach_eligibility(') !== false,
+    '首次申请在资格锁内提交，不提前写入教练身份');
+foreach (['chess_coach_app_save.php', 'chess_courseware_get.php', 'chess_courseware_publish.php'] as $endpoint) {
+    $source = (string) file_get_contents(__DIR__ . '/../v1/' . $endpoint);
+    $schema = strpos($source, 'chess_coach_standing_schema($conn);');
+    $transaction = strpos($source, 'chess_transaction_retry(');
+    $assert($schema !== false && $transaction !== false && $schema < $transaction,
+        "{$endpoint} 在事务前完成资格建表，避免 DDL 隐式提交");
+}
+$coursewareGet = (string) file_get_contents(__DIR__ . '/../v1/chess_courseware_get.php');
+$preflight = strpos($coursewareGet, 'courseware preflight failed');
+$eligibilityLock = strpos($coursewareGet, 'chess_lock_coach_eligibility(');
+$transaction = strpos($coursewareGet, 'chess_transaction_retry(');
+$decode = strpos($coursewareGet, 'json_decode(');
+$assert(strpos($coursewareGet, 'JSON_CONTAINS(') !== false
+    && strpos($coursewareGet, 'JSON_EXTRACT(') !== false
+    && strpos($coursewareGet, 'JSON_QUOTE(?)') !== false,
+    '公开题单用 JSON 精确预筛分享 token');
+$assert($preflight !== false && $transaction !== false && $eligibilityLock !== false && $decode !== false
+    && $preflight < $transaction && $transaction < $eligibilityLock && $transaction < $decode,
+    '错误 token 在事务、资格锁和完整进度解码前被拒绝');
 
 $profileSave = (string) file_get_contents(__DIR__ . '/../v1/chess_coach_profile_save.php');
 $profileLock = strpos($profileSave, 'chess_lock_player_standing(');

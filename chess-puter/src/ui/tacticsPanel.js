@@ -7,8 +7,9 @@
  */
 
 import { Chess } from '../engine/chess.js';
-import { setUserText, translateText, userText } from '../i18n.js';
-import { getProgressSyncState, subscribeProgressSync } from '../game/progressSync.js';
+import { setUserText, translateText, translateUserText, userText } from '../i18n.js';
+import { getProgressSyncState, subscribeProgressSync, syncProgress } from '../game/progressSync.js';
+import { coursewareLink, coursewareProblem, publishCourseware } from '../net/courseware.js';
 import { BASIC_PROBLEMS } from '../game/basicProblems.js';
 import { importAutoDetailed, importFenSolutionDetailed, problemIdentity } from '../game/tactics.js';
 import {
@@ -25,6 +26,11 @@ import {
   getRecommendedDifficultyRange,
   getMistakeQueue,
   getReviewProblems,
+  getProblemSet,
+  getTacticsProgress,
+  getTacticsSyncIdentity,
+  saveSharedProblemSet,
+  applySharedProgress,
 } from '../game/tacticsStore.js';
 
 const DIFFICULTY_MODES = [
@@ -73,6 +79,7 @@ const FORMAT_SAMPLE = [
  */
 export function mountTacticsPanel(container, {
   setFen, getFen, canManage = false, importContainer = null, problems = [], onProgress = () => {},
+  onSharedClose = () => {}, getPlayer = () => null, openAccount = () => {}, showToast = () => {}, fetchImpl,
 } = {}) {
   container.innerHTML = '';
   container.classList.add('tactics-panel');
@@ -95,6 +102,12 @@ export function mountTacticsPanel(container, {
     setFen,
     getFen,
     onProgress,
+    onSharedClose,
+    getPlayer,
+    openAccount,
+    showToast,
+    fetchImpl,
+    shareBusy: new Set(),
     refreshProblem: () => {},
     refreshList: () => {},
     refreshStore: () => {},
@@ -111,11 +124,12 @@ export function mountTacticsPanel(container, {
 
   const problemSection = buildProblemSection(panel);
   const listSection = buildListSection(panel);
+  const receiveSection = buildReceiveSection(panel);
   const storeSection = buildStoreSection(panel);
   const importSection = buildImportSection(panel);
 
   if (importContainer) importContainer.appendChild(importSection);
-  container.append(problemSection, listSection, storeSection.root);
+  container.append(receiveSection.root, problemSection, listSection, storeSection.root);
 
   function syncManagement() {
     importSection.hidden = !panel.canManage;
@@ -165,6 +179,17 @@ export function mountTacticsPanel(container, {
     },
     loadProblems(problems) {
       loadProblems(panel, problems);
+    },
+    openShared(courseware) {
+      const problems = courseware?.problemSet?.problems;
+      if (!Array.isArray(problems) || problems.length === 0 || typeof courseware.name !== 'string'
+        || !problems.every((problem) => usableFen(problem?.fen))) return false;
+      receiveSection.show(courseware);
+      loadProblems(panel, problems);
+      return true;
+    },
+    closeShared() {
+      receiveSection.close();
     },
     destroy() {
       panel.unsubscribeSync();
@@ -690,11 +715,62 @@ function buildStoreSection(panel) {
   return { root, manage };
 }
 
+function buildReceiveSection(panel) {
+  const root = document.createElement('section');
+  root.className = 'tactics-shared';
+  root.hidden = true;
+  const title = document.createElement('strong');
+  title.className = 'tactics-shared-title';
+  const note = document.createElement('p');
+  note.textContent = '分享题单包含答案，可直接练习，也可以另存为自己的题单。';
+  const actions = document.createElement('div');
+  actions.className = 'tactics-shared-actions';
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'btn btn-primary btn-sm';
+  saveBtn.textContent = '另存为我的题单';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn btn-ghost btn-sm';
+  closeBtn.textContent = '关闭分享题单';
+  actions.append(saveBtn, closeBtn);
+  root.append(title, note, actions);
+  let current = null;
+
+  saveBtn.addEventListener('click', () => {
+    if (!current) return;
+    const savedName = saveSharedProblemSet(current.name, current.problemSet.problems);
+    panel.showToast(translateUserText(`已另存为「${savedName}」`, [savedName]));
+    panel.refreshStore();
+  });
+  closeBtn.addEventListener('click', () => {
+    receiveSection.close();
+    selectAllProblems(panel);
+    panel.onSharedClose();
+  });
+  const receiveSection = {
+    root,
+    show(courseware) {
+      current = courseware;
+      setUserText(title, courseware.name);
+      root.hidden = false;
+    },
+    close() {
+      current = null;
+      root.hidden = true;
+    },
+  };
+  return receiveSection;
+}
+
 function setItem(panel, name) {
   const row = document.createElement('div');
   row.className = 'tactics-set-item';
 
+  const top = document.createElement('div');
+  top.className = 'tactics-set-top';
   const label = document.createElement('span');
+  label.className = 'tactics-set-name';
   setUserText(label, name);
   label.title = name;
 
@@ -714,14 +790,116 @@ function setItem(panel, name) {
   deleteBtn.textContent = '删除';
   deleteBtn.addEventListener('click', () => {
     if (!panel.canManage) return;
-    if (confirm(translateText(`确定删除题目集「${name}」？`))) {
+    if (confirm(translateUserText(`确定删除题目集「${name}」？`))) {
       deleteProblemSet(name);
       panel.refreshStore();
     }
   });
+  top.append(label, loadBtn, deleteBtn);
 
-  row.append(label, loadBtn, deleteBtn);
+  const shareRow = document.createElement('div');
+  shareRow.className = 'tactics-set-share';
+  const set = getProblemSet(name);
+  const busy = panel.shareBusy.has(name);
+  const action = (text, className, handler) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `btn btn-ghost btn-sm ${className}`;
+    button.textContent = text;
+    button.disabled = busy;
+    button.addEventListener('click', handler);
+    shareRow.appendChild(button);
+    return button;
+  };
+  if (set?.shareToken) {
+    const link = coursewareLink(panel.getPlayer()?.id, set.shareToken);
+    if (link) {
+      const input = document.createElement('input');
+      input.className = 'tactics-share-link';
+      input.value = link;
+      input.readOnly = true;
+      input.setAttribute('aria-label', translateText('题单分享链接'));
+      shareRow.appendChild(input);
+    }
+    action('复制链接', '', () => copyShareLink(panel, name));
+    action('更换链接', '', () => runShareAction(panel, name, 'rotate'));
+    action('撤销', 'btn-danger', () => runShareAction(panel, name, 'revoke'));
+  } else {
+    action('发布链接', 'btn-primary', () => runShareAction(panel, name, 'publish'));
+  }
+  row.append(top, shareRow);
   return row;
+}
+
+async function copyShareLink(panel, name) {
+  if (!panel.canManage) return;
+  const set = getProblemSet(name);
+  const link = coursewareLink(panel.getPlayer()?.id, set?.shareToken);
+  if (!link) return;
+  try {
+    const clipboard = globalThis.navigator?.clipboard;
+    if (!clipboard) throw new Error('clipboard unavailable');
+    await clipboard.writeText(link);
+    panel.showToast(translateText('题单链接已复制。'));
+  } catch {
+    let copied = false;
+    const doc = globalThis.document;
+    if (doc?.body && typeof doc.execCommand === 'function') {
+      const field = doc.createElement('textarea');
+      field.value = link;
+      field.readOnly = true;
+      field.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      try {
+        doc.body.appendChild(field);
+        field.select();
+        field.setSelectionRange(0, link.length);
+        copied = doc.execCommand('copy');
+      } catch {
+        copied = false;
+      } finally {
+        field.remove();
+      }
+    }
+    panel.showToast(translateText(copied ? '题单链接已复制。' : '复制没成功 —— 请选中链接手动复制。'));
+  }
+}
+
+async function runShareAction(panel, name, action) {
+  if (panel.shareBusy.has(name)) return;
+  const player = panel.getPlayer();
+  if (!player) {
+    panel.openAccount('signin');
+    panel.showToast(translateText('先登录再发布题单。'));
+    return;
+  }
+  if (!panel.canManage) return;
+  panel.shareBusy.add(name);
+  panel.refreshStore();
+  try {
+    await syncProgress({ fetchImpl: panel.fetchImpl });
+    if (panel.getPlayer()?.id !== player.id || getProgressSyncState().status !== 'synced') {
+      panel.showToast(translateText('学习进度还没同步好，稍后再试。'));
+      return;
+    }
+    const before = getTacticsSyncIdentity();
+    const revision = getTacticsProgress().sync.revision;
+    const reply = await publishCourseware(name, action, revision, { fetchImpl: panel.fetchImpl });
+    if (panel.getPlayer()?.id !== player.id) return;
+    if (!reply.ok) {
+      panel.showToast(coursewareProblem(reply));
+      return;
+    }
+    if (!applySharedProgress(reply.progress, before)) return;
+    panel.refreshStore();
+    if (action === 'revoke') {
+      panel.showToast(translateText('分享已撤销，旧链接已失效。'));
+    } else {
+      await copyShareLink(panel, name);
+    }
+  } finally {
+    panel.shareBusy.delete(name);
+    panel.refreshStore();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1020,15 +1198,42 @@ function loadProblems(panel, problems, selectedId = null, reviewMode = false) {
   panel.refreshStore();
 }
 
+function usableFen(fen) {
+  if (typeof fen !== 'string' || fen.length > 100) return false;
+  try {
+    const chess = new Chess(fen);
+    return !chess.board().some((piece, index) =>
+      (index < 8 && piece === 'p') || (index >= 56 && piece === 'P'));
+  } catch {
+    return false;
+  }
+}
+
 function selectProblem(panel, index) {
   const problem = panel.problems[index];
-  if (!problem) return;
+  if (!problem) return false;
+  if (!usableFen(problem.fen)) {
+    panel.status = 'idle';
+    panel.showToast(translateText('这道题的棋盘格式不对，请重新导入。'));
+    panel.refreshProblem();
+    panel.refreshList();
+    return false;
+  }
   panel.currentIndex = index;
   panel.currentMoveIndex = 0;
   panel.status = 'solving';
-  if (panel.setFen) panel.setFen(problem.fen);
+  try {
+    if (panel.setFen) panel.setFen(problem.fen);
+  } catch {
+    panel.status = 'idle';
+    panel.showToast(translateText('棋盘暂时没能摆好，请重试。'));
+    panel.refreshProblem();
+    panel.refreshList();
+    return false;
+  }
   panel.refreshProblem();
   panel.refreshList();
+  return true;
 }
 
 function reorderReviewQueue(panel, selectedId) {

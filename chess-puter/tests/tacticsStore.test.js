@@ -1,20 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  applySharedProgress,
   clearAll,
   deleteProblemSet,
+  getProblemSet,
   getProblemSetNames,
   getMistakeQueue,
   getProgress,
   getReviewProblems,
   getStats,
+  getTacticsProgress,
+  getTacticsSyncIdentity,
   getUserRating,
   isFavorite,
   loadProblemSet,
   markTopicRead,
   getReadTopics,
   recordAttempt,
+  replaceTacticsProgress,
   saveProblemSet,
   saveReviewProblems,
+  saveSharedProblemSet,
   setTacticsPlayer,
   setUserRating,
   toggleFavorite,
@@ -39,6 +45,17 @@ describe('公开做题进度', () => {
     recordAttempt('basic-setup-e2-e4', true);
     recordAttempt('basic-setup-e2-e4', false);
     expect(getProgress('basic-setup-e2-e4')).toMatchObject({ attempts: 3, solved: true });
+  });
+
+  it('外部题目 ID 不污染对象原型，做题记录仍能保存和读回', () => {
+    for (const id of ['__proto__', 'constructor', 'prototype']) recordAttempt(id, false);
+
+    expect(getProgress('__proto__')).toMatchObject({ attempts: 1, solved: false });
+    expect(getProgress('constructor')).toMatchObject({ attempts: 1, solved: false });
+    expect(getProgress('prototype')).toMatchObject({ attempts: 1, solved: false });
+    expect(Object.prototype).not.toHaveProperty('attempts');
+    expect(Object.hasOwn(getTacticsProgress().progress, '__proto__')).toBe(true);
+    expect(getTacticsProgress().progress.__proto__).toMatchObject({ attempts: 1, solved: false });
   });
 
   it('错题队列按答错次数降序，并排除已经解决的题', () => {
@@ -185,5 +202,99 @@ describe('教练题目集存储', () => {
     expect(getProgress('p1')?.solved).toBe(true);
     clearAll();
     expect(getProgress('p1')).toBeNull();
+  });
+
+  it('特殊题单名称存为自己的条目，不继承原型属性', () => {
+    saveProblemSet('__proto__', [{ id: 'p1' }]);
+
+    expect(getProblemSetNames()).toEqual(['__proto__']);
+    expect(getProblemSet('__proto__')).toMatchObject({ name: '__proto__', count: 1 });
+    expect(loadProblemSet('__proto__')).toEqual([{ id: 'p1' }]);
+    expect(Object.getPrototypeOf(getTacticsProgress().problemSets)).toBe(Object.prototype);
+    expect(Object.hasOwn(getTacticsProgress().sync.records.problemSets, '__proto__')).toBe(true);
+  });
+
+  it('更新已发布题单内容时保留原分享链接', () => {
+    saveProblemSet('基础训练', [{ id: 'old' }]);
+    const shared = getTacticsProgress();
+    shared.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    expect(replaceTacticsProgress(shared, { dirty: true })).toBe(true);
+
+    saveProblemSet('基础训练', [{ id: 'new' }]);
+    expect(getProblemSet('基础训练')).toMatchObject({
+      problems: [{ id: 'new' }],
+      shareToken: 'a'.repeat(43),
+    });
+  });
+
+  it('另存分享题单时避开同名题单，且不复制分享权限', () => {
+    saveProblemSet('基础训练', [{ id: 'original' }]);
+    const shared = getTacticsProgress();
+    shared.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    replaceTacticsProgress(shared, { dirty: true });
+
+    const name = saveSharedProblemSet('基础训练', [{ id: 'copy', solution: ['e2e4'] }]);
+    expect(name).toBe('基础训练 2');
+    expect(loadProblemSet('基础训练')).toEqual([{ id: 'original' }]);
+    expect(loadProblemSet(name)).toEqual([{ id: 'copy', solution: ['e2e4'] }]);
+    expect(getProblemSet(name)).not.toHaveProperty('shareToken');
+  });
+
+  it('账号切换后丢弃旧账号的分享响应，不写入新账号', () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', []);
+    const local = getTacticsProgress();
+    local.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    replaceTacticsProgress(local, { dirty: true });
+    const before = getTacticsSyncIdentity();
+    const response = getTacticsProgress();
+    response.problemSets.基础训练.shareToken = 'b'.repeat(43);
+
+    setTacticsPlayer(2);
+    saveProblemSet('另一账号', []);
+    expect(applySharedProgress(response, before)).toBe(false);
+    expect(getProblemSetNames()).toEqual(['另一账号']);
+    setTacticsPlayer(1);
+    expect(getProblemSet('基础训练').shareToken).toBe('a'.repeat(43));
+  });
+
+  it('请求期间的新修改保留，但分享链接以服务端响应为准', () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', [{ id: 'old' }]);
+    const local = getTacticsProgress();
+    local.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    replaceTacticsProgress(local, { dirty: true });
+    const before = getTacticsSyncIdentity();
+    const response = getTacticsProgress();
+    response.problemSets.基础训练.shareToken = 'b'.repeat(43);
+
+    saveProblemSet('基础训练', [{ id: 'new' }]);
+    expect(applySharedProgress(response, before)).toBe(true);
+    expect(getProblemSet('基础训练')).toMatchObject({
+      problems: [{ id: 'new' }],
+      shareToken: 'b'.repeat(43),
+    });
+    expect(getTacticsProgress().sync.dirty).toBe(true);
+  });
+
+  it('较新的分享响应落地后，迟到的旧发布响应不能回退链接', () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', []);
+    const local = getTacticsProgress();
+    local.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    replaceTacticsProgress(local, { dirty: true });
+    const before = getTacticsSyncIdentity();
+    const stale = getTacticsProgress();
+    stale.problemSets.基础训练.shareToken = 'b'.repeat(43);
+    stale.sync.revision = 20;
+    stale.sync.records.problemSets.基础训练 = 20;
+    const newer = getTacticsProgress();
+    newer.problemSets.基础训练.shareToken = 'c'.repeat(43);
+    newer.sync.revision = 30;
+    newer.sync.records.problemSets.基础训练 = 30;
+
+    expect(applySharedProgress(newer, before)).toBe(true);
+    expect(applySharedProgress(stale, before)).toBe(false);
+    expect(getProblemSet('基础训练').shareToken).toBe('c'.repeat(43));
   });
 });

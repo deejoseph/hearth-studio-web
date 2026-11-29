@@ -59,6 +59,14 @@ describe('interface language', () => {
     expect(translateText('已换成白方视角。')).toBe('Switched to the White view.');
     expect(translateText('执黑方')).toBe('Playing Black');
     expect(translateText('确定删除题目集「我的题目」？')).toBe('Delete the puzzle set “我的题目”?');
+    expect(translateText('分享题单 · 1 题 · 含答案'))
+      .toBe('Shared problem set · 1 problem · solutions included');
+    expect(translateText('分享题单 · 2 题 · 含答案'))
+      .toBe('Shared problem set · 2 problems · solutions included');
+    expect(translateText('发布题单要先通过教练资格审核。'))
+      .toBe('Your coach approval is required before publishing a problem set.');
+    expect(translateText('复制没成功 —— 请选中链接手动复制。'))
+      .toBe('Copy failed — select the link and copy it manually.');
     expect(translateText('  登录  ')).toBe('  Log In  ');
     expect(translateText('邮箱\n  和密码都要填。')).toBe('Please enter both your email address and password.');
     expect(translateText('可接收「业余五级以下」')).toBe('Accepts "Below amateur level 5"');
@@ -138,6 +146,8 @@ describe('interface language', () => {
     expect(translateUserText(summary, [nickname])).toMatch(/Saved/);
     expect(translateUserText(`确定删除题目集「${nickname}」？`, [nickname]))
       .toBe(`Delete the puzzle set “${nickname}”?`);
+    expect(translateUserText(`已另存为「${nickname}」`, [nickname]))
+      .toBe(`Saved a copy as “${nickname}”`);
     setLanguage('zh', { persist: false });
     expect(translateUserText(summary, [nickname])).toBe(summary);
   });

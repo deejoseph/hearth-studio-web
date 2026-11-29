@@ -6,6 +6,7 @@ import {
   markProgressDeleted,
   markProgressRecord,
   mergeProgress,
+  mergeServerProgress,
   prepareProgress,
 } from '../src/game/progressMerge.js';
 
@@ -41,6 +42,32 @@ describe('学习进度快照', () => {
     } finally {
       Date.now = now;
     }
+  });
+
+  it('迁移和合并外部 ID 时保留为普通键，不改变对象原型', () => {
+    const legacy = {
+      progress: { ['__proto__']: { attempts: 1, solved: false, lastAttempt: 10 } },
+    };
+    const prepared = prepareProgress(legacy);
+    expect(Object.hasOwn(prepared.progress, '__proto__')).toBe(true);
+    expect(Object.hasOwn(prepared.sync.records.progress, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(prepared.progress)).toBe(Object.prototype);
+
+    const incoming = snapshot();
+    Object.defineProperty(incoming.progress, '__proto__', {
+      value: { attempts: 2, solved: true, lastAttempt: 20 }, enumerable: true,
+    });
+    Object.defineProperty(incoming.sync.records.progress, '__proto__', {
+      value: 20, enumerable: true,
+    });
+    incoming.sync.revision = 20;
+    const out = mergeProgress(snapshot(), incoming, { now: 1000 });
+    expect(out.conflicts).toEqual([]);
+    expect(Object.hasOwn(out.snapshot.progress, '__proto__')).toBe(true);
+    expect(Object.hasOwn(out.snapshot.sync.records.progress, '__proto__')).toBe(true);
+    expect(out.snapshot.progress.__proto__).toEqual({ attempts: 2, solved: true, lastAttempt: 20 });
+    expect(Object.getPrototypeOf(out.snapshot.progress)).toBe(Object.prototype);
+    expect(isProgressSnapshot(out.snapshot)).toBe(true);
   });
 
   it('删除写墓碑，再次收藏会生成更新的复活版本', () => {
@@ -119,5 +146,46 @@ describe('多设备合并', () => {
     expect(mergeProgress(left, right).snapshot.userRating).toBe(1300);
     right.sync.ratingRevision = 10;
     expect(mergeProgress(left, right).conflicts).toEqual([{ kind: 'rating', id: 'userRating' }]);
+  });
+});
+
+describe('服务端分享状态合并', () => {
+  function shared(token, revision = 20) {
+    const out = snapshot();
+    out.problemSets.基础 = { name: '基础', count: 0, savedAt: revision, problems: [] };
+    if (token) out.problemSets.基础.shareToken = token;
+    out.sync.records.problemSets.基础 = revision;
+    out.sync.revision = revision;
+    return out;
+  }
+
+  it('同版本响应以服务端新链接为准，不把旧设备带回旧链接', () => {
+    const local = shared('a'.repeat(43));
+    const server = shared('b'.repeat(43));
+    const out = mergeServerProgress(local, server, { now: 1000 });
+    expect(out.conflicts).toEqual([]);
+    expect(out.snapshot.problemSets.基础.shareToken).toBe('b'.repeat(43));
+    expect(local.problemSets.基础.shareToken).toBe('a'.repeat(43));
+    expect(server.problemSets.基础.shareToken).toBe('b'.repeat(43));
+  });
+
+  it('服务端没有链接时删除本地注入或已撤销的链接', () => {
+    const local = shared('c'.repeat(43));
+    const server = shared(null);
+    const out = mergeServerProgress(local, server, { now: 1000 });
+    expect(out.conflicts).toEqual([]);
+    expect(out.snapshot.problemSets.基础).not.toHaveProperty('shareToken');
+  });
+
+  it('保留请求期间较新的本地内容，但链接仍以服务端为准', () => {
+    const local = shared('a'.repeat(43), 30);
+    local.problemSets.基础.problems = [{ id: 'local-new' }];
+    local.problemSets.基础.count = 1;
+    const server = shared('b'.repeat(43), 20);
+    const out = mergeServerProgress(local, server, { now: 1000 });
+    expect(out.conflicts).toEqual([]);
+    expect(out.snapshot.problemSets.基础.problems).toEqual([{ id: 'local-new' }]);
+    expect(out.snapshot.problemSets.基础.count).toBe(1);
+    expect(out.snapshot.problemSets.基础.shareToken).toBe('b'.repeat(43));
   });
 });

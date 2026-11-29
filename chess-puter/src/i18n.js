@@ -197,6 +197,12 @@ function renderPattern(source) {
   match = source.match(/^确定删除题目集「(.+)」？$/);
   if (match) return `Delete the puzzle set “${match[1]}”?`;
 
+  match = source.match(/^已另存为「(.+)」$/);
+  if (match) return `Saved a copy as “${match[1]}”`;
+
+  match = source.match(/^分享题单\s*·\s*(\d+)\s*题\s*·\s*含答案$/);
+  if (match) return `Shared problem set · ${countLabel(match[1], 'problem')} · solutions included`;
+
   match = source.match(/^练习这些错着\s*\((\d+)\)$/);
   if (match) return `Practice these mistakes (${match[1]})`;
 

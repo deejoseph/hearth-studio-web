@@ -66,6 +66,7 @@ import {
 import { RoomGame, normalizeCode, POLL_MS, ROOM_MAX_TIME_MS } from './net/room.js';
 import { ClassSession, normalizeClassCode, CLASS_POLL_MS } from './net/classroom.js';
 import { problemText } from './net/auth.js';
+import { coursewareProblem, getCourseware, parseCoursewareLink } from './net/courseware.js';
 import { mountAccount } from './ui/account.js';
 import {
   Clock,
@@ -102,7 +103,7 @@ import { identifyOpening } from './game/opening.js';
 import { BASIC_PROBLEMS } from './game/basicProblems.js';
 import { learnTopic } from './game/learnContent.js';
 import { track } from './analytics.js';
-import { fillText, initI18n, setUserText, userText } from './i18n.js';
+import { fillText, initI18n, setUserText, translateText, translateUserText, userText } from './i18n.js';
 import {
   appendToBranch,
   branchAt,
@@ -1574,6 +1575,7 @@ let tacticsPanel = null;
 let tacticsMode = false;
 let tacticsReturn = null;
 let tacticsViewColor = 'w';
+let tacticsHeading = null;
 let learnPanel = null;
 
 function refreshLearningPanels() {
@@ -1673,20 +1675,42 @@ function restoreTacticsReturn() {
   boardView.setOrientation(bottomColor());
 }
 
+function setTacticsHeading(title, step, userTitle = false) {
+  tacticsHeading = { title, step, userTitle };
+  renderTacticsHeading();
+}
+
+function renderTacticsHeading() {
+  if (!tacticsHeading) return;
+  els.tacticsDialogTitle.removeAttribute('data-i18n-skip');
+  if (tacticsHeading.userTitle) setUserText(els.tacticsDialogTitle, tacticsHeading.title);
+  else els.tacticsDialogTitle.textContent = translateText(tacticsHeading.title);
+  els.tacticsDialogStep.textContent = translateUserText(tacticsHeading.step);
+}
+
+window.addEventListener('chess-language-change', renderTacticsHeading);
+
 /** 题库人人都能解题；只有教练资格控制导入和题目集管理。 */
 function openTactics(topicId = null) {
   if (tacticsMode) {
-    if (topicId && tacticsPanel) openPractice(topicId);
+    if (topicId && tacticsPanel) {
+      openPractice(topicId);
+      return;
+    }
+    tacticsPanel?.closeShared();
+    els.tacticsDialog.classList.remove('lesson-mode');
+    setTacticsHeading('国际象棋练习', '完整题库 · 在棋盘上走出答案');
+    tacticsPanel?.selectAll();
     return;
   }
   if (reviewAnalyzing) {
-    showToast('复盘还在计算，算完再来做题。');
+    showToast(translateText('复盘还在计算，算完再来做题。'));
     return;
   }
   const onlineActive = ['creating', 'hosting', 'joining', 'playing'].includes(onlineUiState);
   const classActive = ['creating', 'joining', 'teaching', 'spectating'].includes(classUiState);
   if (onlineActive || classActive) {
-    showToast('先离开在线对弈或课堂，再来做题 —— 棋盘要跟着那边更新。');
+    showToast(translateText('先离开在线对弈或课堂，再来做题 —— 棋盘要跟着那边更新。'));
     return;
   }
 
@@ -1701,13 +1725,43 @@ function openTactics(topicId = null) {
   paintTacticsColumn();
   attachTacticsBoard();
   els.tacticsDialog.classList.remove('lesson-mode');
-  els.tacticsDialogTitle.textContent = '国际象棋练习';
-  els.tacticsDialogStep.textContent = '完整题库 · 在棋盘上走出答案';
+  tacticsPanel.closeShared();
+  setTacticsHeading('国际象棋练习', '完整题库 · 在棋盘上走出答案');
   tacticsPanel.setCanManage(canManageTactics());
   tacticsPanel.selectAll();
   if (!els.tacticsDialog.open) els.tacticsDialog.showModal();
   if (topicId) openPractice(topicId);
   if (account.player() && coachApp?.state() == null) void coachApp.refresh();
+}
+
+async function openSharedCourseware() {
+  const reference = parseCoursewareLink(window.location.search);
+  if (!reference) {
+    if (new URLSearchParams(window.location.search).has('courseware')) {
+      showToast(translateText('这份题单链接格式不对，请向发布者再要一次。'));
+    }
+    return;
+  }
+  const reply = await getCourseware(reference);
+  if (!reply.ok) {
+    showToast(coursewareProblem(reply));
+    return;
+  }
+  openTactics();
+  if (!tacticsMode) return;
+  if (!tacticsPanel.openShared(reply.courseware)) {
+    showToast(translateText('这份分享题单没有可用题目。'));
+    return;
+  }
+  els.tacticsDialog.classList.remove('lesson-mode');
+  setTacticsHeading(
+    reply.courseware.name,
+    `分享题单 · ${reply.courseware.problemSet.problems.length} 题 · 含答案`,
+    true,
+  );
+  const url = new URL(window.location.href);
+  url.searchParams.delete('courseware');
+  window.history.replaceState(null, '', url);
 }
 
 /** 教程练习只在本章推荐题内切换，不跳到其他章节。 */
@@ -1721,13 +1775,13 @@ function openPractice(topicId) {
     openTactics();
     if (!tacticsMode) return false;
   }
+  tacticsPanel?.closeShared();
   if (!tacticsPanel?.selectLesson(topic.practiceIds)) {
     showToast('这节课的练习暂时没找到。');
     return false;
   }
   els.tacticsDialog.classList.add('lesson-mode');
-  els.tacticsDialogTitle.textContent = `练一练：${topic.label}`;
-  els.tacticsDialogStep.textContent = `本节 ${topic.practiceIds.length} 题 · 在棋盘上走出答案`;
+  setTacticsHeading(`练一练：${topic.label}`, `本节 ${topic.practiceIds.length} 题 · 在棋盘上走出答案`);
   if (!els.tacticsDialog.open) els.tacticsDialog.showModal();
   return true;
 }
@@ -1743,8 +1797,7 @@ function openReviewPractice(problems) {
 
   saveReviewProblems(problems);
   els.tacticsDialog.classList.remove('lesson-mode');
-  els.tacticsDialogTitle.textContent = '复盘错题练习';
-  els.tacticsDialogStep.textContent = `本次 ${problems.length} 题 · 找到比原走法更好的走法`;
+  setTacticsHeading('复盘错题练习', `本次 ${problems.length} 题 · 找到比原走法更好的走法`);
   tacticsPanel.loadProblems(problems);
   if (!els.tacticsDialog.open) els.tacticsDialog.showModal();
 }
@@ -5157,7 +5210,13 @@ tacticsPanel = mountTacticsPanel(els.tacticsPanelContainer, {
   problems: [],
   canManage: canManageTactics(),
   importContainer: $('coach-import-container'),
+  getPlayer: () => account.player(),
+  openAccount: (which) => account.open(which),
+  showToast,
   onProgress: () => learnPanel?.refresh(),
+  onSharedClose: () => {
+    setTacticsHeading('国际象棋练习', '完整题库 · 在棋盘上走出答案');
+  },
   setFen: (fen) => {
     if (!tacticsMode) return;
     loadBoard(fen);
@@ -5475,4 +5534,5 @@ void account.ready.then(() => {
   boardPlayerId = account.player()?.id ?? null;
   annotationOverlay.refresh();
   startApp();
+  void openSharedCourseware();
 });

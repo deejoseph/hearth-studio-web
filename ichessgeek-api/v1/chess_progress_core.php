@@ -1,8 +1,25 @@
 <?php
+require_once __DIR__ . '/chess_engine.php';
 
 const CHESS_PROGRESS_MAX_REVISION = 9007199254740991;
 const CHESS_PROGRESS_MAX_BYTES = 2097152;
 const CHESS_PROGRESS_KINDS = ['favorites', 'progress', 'problemSets', 'reviewProblems', 'readTopics'];
+const CHESS_PROGRESS_SHARE_TOKEN_BYTES = 32;
+
+function chess_progress_share_token($value) {
+    return is_string($value) && preg_match('/^[A-Za-z0-9_-]{43}$/D', $value) === 1;
+}
+
+function chess_progress_new_share_token($snapshot) {
+    $used = [];
+    foreach ($snapshot['problemSets'] as $set) {
+        if (isset($set['shareToken'])) $used[$set['shareToken']] = true;
+    }
+    do {
+        $token = rtrim(strtr(base64_encode(random_bytes(CHESS_PROGRESS_SHARE_TOKEN_BYTES)), '+/', '-_'), '=');
+    } while (isset($used[$token]));
+    return $token;
+}
 
 function chess_progress_empty() {
     $maps = [];
@@ -114,6 +131,7 @@ function chess_progress_problem($value) {
     if (!is_array($value) || !isset($value['id'], $value['fen'], $value['solution'])
         || !is_string($value['id']) || $value['id'] === '' || strlen($value['id']) > 512
         || !is_string($value['fen']) || $value['fen'] === '' || strlen($value['fen']) > 100
+        || chess_engine_parse_fen($value['fen']) === null
         || !is_array($value['solution']) || count($value['solution']) === 0 || count($value['solution']) > 100) {
         return null;
     }
@@ -209,6 +227,7 @@ function chess_progress_validate($body) {
         ];
     }
     $cleanSets = [];
+    $shareTokens = [];
     foreach ($problemSets as $name => $value) {
         if (!is_array($value)) {
             return null;
@@ -216,7 +235,8 @@ function chess_progress_validate($body) {
         $problems = chess_progress_problems($value['problems'] ?? null, 500);
         if (($value['name'] ?? null) !== (string) $name || $problems === null
             || !is_int($value['count'] ?? null) || $value['count'] !== count($problems)
-            || !is_int($value['savedAt'] ?? null) || $value['savedAt'] <= 0) {
+            || !is_int($value['savedAt'] ?? null) || $value['savedAt'] <= 0
+            || (array_key_exists('shareToken', $value) && !chess_progress_share_token($value['shareToken']))) {
             return null;
         }
         $cleanSets[$name] = [
@@ -225,6 +245,11 @@ function chess_progress_validate($body) {
             'savedAt' => $value['savedAt'],
             'problems' => $problems,
         ];
+        if (array_key_exists('shareToken', $value)) {
+            if (isset($shareTokens[$value['shareToken']])) return null;
+            $shareTokens[$value['shareToken']] = true;
+            $cleanSets[$name]['shareToken'] = $value['shareToken'];
+        }
     }
     $sync = $body['sync'] ?? null;
     if (!is_array($sync) || !chess_progress_revision($sync['revision'] ?? null, true)
@@ -290,6 +315,48 @@ function chess_progress_validate($body) {
     return $json !== false && strlen($json) <= CHESS_PROGRESS_MAX_BYTES ? $out : null;
 }
 
+function chess_progress_apply_share(&$snapshot, $name, $action) {
+    if (!chess_progress_key($name) || !isset($snapshot['problemSets'][$name])
+        || !in_array($action, ['publish', 'rotate', 'revoke'], true)) {
+        return false;
+    }
+    $set = &$snapshot['problemSets'][$name];
+    if ($action === 'publish' && isset($set['shareToken'])) return true;
+    if ($action === 'revoke' && !isset($set['shareToken'])) return true;
+    if ($action === 'revoke') unset($set['shareToken']);
+    else $set['shareToken'] = chess_progress_new_share_token($snapshot);
+    $set['savedAt'] = max(time() * 1000, (int) $set['savedAt']);
+
+    $latest = $snapshot['sync']['revision'];
+    foreach (['records', 'deleted'] as $group) {
+        foreach (CHESS_PROGRESS_KINDS as $kind) {
+            foreach ($snapshot['sync'][$group][$kind] as $revision) $latest = max($latest, $revision);
+        }
+    }
+    $revision = max(time() * 1000, $latest + 1);
+    if (!chess_progress_revision($revision, true)) {
+        throw new RuntimeException('progress revision exhausted');
+    }
+    $snapshot['sync']['records']['problemSets'][$name] = $revision;
+    unset($snapshot['sync']['deleted']['problemSets'][$name]);
+    $snapshot['sync']['revision'] = $revision;
+    $snapshot['sync']['dirty'] = true;
+    return true;
+}
+
+function chess_progress_find_share($snapshot, $ownerId, $token) {
+    if (!is_int($ownerId) || $ownerId < 1 || !chess_progress_share_token($token)) return null;
+    $found = null;
+    foreach ($snapshot['problemSets'] as $set) {
+        if (isset($set['shareToken']) && hash_equals($set['shareToken'], $token)) {
+            if ($found !== null) return null;
+            unset($set['shareToken']);
+            $found = ['ownerId' => $ownerId, 'name' => $set['name'], 'problemSet' => $set];
+        }
+    }
+    return $found;
+}
+
 function chess_progress_wire($snapshot) {
     $out = $snapshot;
     foreach (['progress', 'problemSets'] as $key) {
@@ -345,12 +412,25 @@ function chess_progress_value($snapshot, $kind, $id) {
     return $snapshot[$kind][$id];
 }
 
+function chess_progress_preserve_shares($current, $incoming) {
+    foreach ($incoming['problemSets'] as $name => &$set) {
+        if (isset($current['problemSets'][$name]['shareToken'])) {
+            $set['shareToken'] = $current['problemSets'][$name]['shareToken'];
+        } else {
+            unset($set['shareToken']);
+        }
+    }
+    return $incoming;
+}
+
 function chess_progress_merge($current, $incoming, $now = null) {
     $current = chess_progress_validate($current) ?? chess_progress_empty();
     $incoming = chess_progress_validate($incoming);
     if ($incoming === null) {
         return [null, [], false];
     }
+    // 只有发布接口能改 token；普通同步不得发布或恢复已撤销的分享。
+    $incoming = chess_progress_preserve_shares($current, $incoming);
     $now = $now ?? (int) (microtime(true) * 1000);
     $out = chess_progress_empty();
     $clearRevision = max($current['sync']['clearRevision'], $incoming['sync']['clearRevision']);
@@ -454,7 +534,11 @@ function chess_progress_merge($current, $incoming, $now = null) {
     }
     $changed = $candidate != $current;
     if ($changed) {
-        $candidate['sync']['revision'] = min(CHESS_PROGRESS_MAX_REVISION, max($now, $candidate['sync']['revision'] + 1));
+        $revision = max($now, $candidate['sync']['revision'] + 1);
+        if (!chess_progress_revision($revision, true)) {
+            return [null, [], false];
+        }
+        $candidate['sync']['revision'] = $revision;
     }
     $candidate['sync']['dirty'] = false;
     return [$candidate, $conflicts, $changed];

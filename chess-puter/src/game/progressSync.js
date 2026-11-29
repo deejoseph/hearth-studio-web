@@ -5,7 +5,7 @@ import {
   replaceTacticsProgress,
   subscribeTacticsStore,
 } from './tacticsStore.js';
-import { isProgressSnapshot, mergeProgress, PROGRESS_KINDS } from './progressMerge.js';
+import { isProgressSnapshot, mergeServerProgress, PROGRESS_KINDS } from './progressMerge.js';
 
 let state = { status: 'local', code: null, conflicts: [] };
 let stateIdentity = null;
@@ -85,7 +85,9 @@ async function performSync(before, fetchImpl) {
 
   const latest = getTacticsProgress();
   const latestIdentity = getTacticsSyncIdentity();
-  const merged = mergeProgress(latest, reply.progress);
+  const merged = mergeServerProgress(latest, reply.progress, {
+    preserveShares: latestIdentity.shareVersion !== before.shareVersion,
+  });
   const conflicts = validConflicts([...(reply.conflicts ?? []), ...merged.conflicts]);
   const changedDuringRequest = latestIdentity.mutationVersion !== requestMutation;
   const dirty = changedDuringRequest || conflicts.length > 0;

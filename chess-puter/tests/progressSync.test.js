@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  applySharedProgress,
   getTacticsProgress,
+  getTacticsSyncIdentity,
   recordAttempt,
   replaceTacticsProgress,
+  saveProblemSet,
   setTacticsPlayer,
   toggleFavorite,
 } from '../src/game/tacticsStore.js';
@@ -92,6 +95,33 @@ describe('跨设备进度同步', () => {
     expect(getTacticsProgress().favorites).toEqual(['a']);
     expect(getTacticsProgress().progress.a).toMatchObject({ attempts: 1, solved: true });
     expect(getTacticsProgress().sync.dirty).toBe(true);
+  });
+
+  it('分享链接更换后，迟到的旧 GET 不能把旧链接合并回来', async () => {
+    setTacticsPlayer(1);
+    saveProblemSet('基础训练', []);
+    const old = getTacticsProgress();
+    old.problemSets.基础训练.shareToken = 'a'.repeat(43);
+    old.sync.revision = 10;
+    old.sync.records.problemSets.基础训练 = 10;
+    replaceTacticsProgress(old, { dirty: false });
+    const wait = deferred();
+    const fetchImpl = vi.fn(async () => {
+      await wait.promise;
+      return response({ ok: true, progress: old });
+    });
+    const syncing = syncProgress({ fetchImpl });
+    const beforeShare = getTacticsSyncIdentity();
+    const rotated = cloneProgress(old);
+    rotated.problemSets.基础训练.shareToken = 'b'.repeat(43);
+    rotated.sync.revision = 20;
+    rotated.sync.records.problemSets.基础训练 = 20;
+    expect(applySharedProgress(rotated, beforeShare)).toBe(true);
+
+    wait.resolve();
+    expect((await syncing).status).toBe('synced');
+    expect(getTacticsProgress().problemSets.基础训练.shareToken).toBe('b'.repeat(43));
+    expect(getTacticsProgress().sync.dirty).toBe(false);
   });
 
   it('切换账号后，旧账号的迟到响应不能写进新账号', async () => {

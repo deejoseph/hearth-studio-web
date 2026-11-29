@@ -292,6 +292,56 @@ describe('题库面板生命周期', () => {
   });
 });
 
+describe('题库标题语言切换', () => {
+  it('分享副标题随语言更新，关闭后普通标题恢复翻译', () => {
+    let language = 'zh';
+    const messages = {
+      '分享题单 · 2 题 · 含答案': 'Shared problem set · 2 problems · solutions included',
+      '国际象棋练习': 'Chess practice',
+      '完整题库 · 在棋盘上走出答案': 'Full problem set · find the solution on the board',
+    };
+    const translate = (text) => language === 'en' ? (messages[text] ?? text) : text;
+    const title = {
+      textContent: '',
+      attributes: new Map(),
+      setAttribute: (name, value) => title.attributes.set(name, value),
+      removeAttribute: (name) => title.attributes.delete(name),
+    };
+    const step = { textContent: '' };
+    const harness = new Function(
+      'els', 'setUserText', 'translateText', 'translateUserText',
+      `let tacticsHeading = null;
+       ${extract('setTacticsHeading')}
+       ${extract('renderTacticsHeading')}
+       return { setTacticsHeading, renderTacticsHeading };`,
+    )(
+      { tacticsDialogTitle: title, tacticsDialogStep: step },
+      (element, value) => {
+        element.setAttribute('data-i18n-skip', '');
+        element.textContent = value;
+      },
+      translate,
+      translate,
+    );
+
+    harness.setTacticsHeading('基础训练', '分享题单 · 2 题 · 含答案', true);
+    expect(title.textContent).toBe('基础训练');
+    expect(title.attributes.get('data-i18n-skip')).toBe('');
+    language = 'en';
+    harness.renderTacticsHeading();
+    expect(step.textContent).toBe('Shared problem set · 2 problems · solutions included');
+    expect(title.textContent).toBe('基础训练');
+
+    harness.setTacticsHeading('国际象棋练习', '完整题库 · 在棋盘上走出答案');
+    expect(title.attributes.has('data-i18n-skip')).toBe(false);
+    expect(title.textContent).toBe('Chess practice');
+    language = 'zh';
+    harness.renderTacticsHeading();
+    expect(title.textContent).toBe('国际象棋练习');
+    expect(step.textContent).toBe('完整题库 · 在棋盘上走出答案');
+  });
+});
+
 describe('公开入口与会话隔离', () => {
   function makeHarness({
     state = 'none', roomCode = null, classCode = null,
@@ -346,15 +396,19 @@ describe('公开入口与会话隔离', () => {
        const els = {
          tacticsPanelContainer: {},
          tacticsDialog: dialog,
-         tacticsDialogTitle: { textContent: '' },
+         tacticsDialogTitle: { textContent: '', removeAttribute() {} },
          tacticsDialogStep: { textContent: '' },
          tacticsBtn: { setAttribute() {} },
        };
        const showToast = (text) => toasts.push(text);
+       const translateText = (text) => 'translated:' + text;
+       const translateUserText = (text) => 'translated:' + text;
+       const setUserText = (element, value) => { element.textContent = value; };
        const mountTacticsPanel = (container, options) => {
          mounted.push(options);
          return {
            setCanManage() {},
+           closeShared() {},
            selectAll() {
              selected ??= BASIC_PROBLEMS[0].id;
              loads++;
@@ -377,6 +431,8 @@ describe('公开入口与会话隔离', () => {
        });
        ${extract('canManageTactics')}
        ${extract('paintTacticsColumn')}
+       ${extract('setTacticsHeading')}
+       ${extract('renderTacticsHeading')}
        ${extract('openTactics')}
        ${extract('openPractice')}
        ${extract('closeTactics')}
@@ -438,7 +494,7 @@ describe('公开入口与会话隔离', () => {
       expect(harness.isOpen()).toBe(false);
       expect(harness.loads()).toBe(0);
       expect(harness.saves()).toBe(0);
-      expect(harness.toasts[0]).toContain('先离开');
+      expect(harness.toasts[0]).toContain('translated:先离开');
     }
   });
 
@@ -460,7 +516,7 @@ describe('公开入口与会话隔离', () => {
     expect(harness.isOpen()).toBe(false);
     expect(harness.loads()).toBe(0);
     expect(harness.saves()).toBe(0);
-    expect(harness.toasts[0]).toContain('复盘还在计算');
+    expect(harness.toasts[0]).toContain('translated:复盘还在计算');
   });
 
   it('重开题库会重新载入刚才那道题', () => {

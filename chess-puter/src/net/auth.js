@@ -40,6 +40,9 @@ const PROBLEM_TEXT = {
   verify_failed: '验证暂时不可用，请稍后再试。',
   network: '连不上服务器。请检查网络后再试。',
   server: '出了点问题，请再试一次。',
+  bad_courseware: '这份题单分享请求不对，请重新打开链接。',
+  no_such_courseware: '没有这份分享题单，可能已被撤销或更换链接。',
+  stale_progress: '学习进度刚有更新，请同步后再试。',
 
   // Rooms. The referee's codes, worded for the player looking at the board.
   verify_required:

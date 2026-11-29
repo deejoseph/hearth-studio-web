@@ -5015,17 +5015,72 @@ body.review-open .review-sheet .review-panel {
 
 .tactics-set-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   padding: 8px 12px;
   background: var(--bg);
   border-radius: 6px;
-  gap: 8px;
+  gap: 6px;
 }
 
-.tactics-set-item span {
+.tactics-set-top {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.tactics-set-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 13px;
+}
+
+.tactics-set-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tactics-share-link {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tactics-shared {
+  padding: 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent-tint);
+}
+
+.tactics-shared-title {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.tactics-shared p {
+  margin: 5px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tactics-shared-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .tactics-set-item .btn-sm {
@@ -5202,14 +5257,16 @@ body.review-open .review-sheet .review-panel {
 
 .tactics-nav-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 
 .tactics-nav-grid .btn {
+  min-width: 0;
   padding: 7px 8px;
   font-size: 12.5px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tactics-nav-grid .tactics-random {

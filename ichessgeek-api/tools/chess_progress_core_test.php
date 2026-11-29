@@ -12,7 +12,7 @@ $assert = static function ($condition, $label) use (&$checks, &$failures) {
 $problem = static function ($id = 'p1') {
     return [
         'id' => $id,
-        'fen' => '8/8/8/8/8/8/8/8 w - - 0 1',
+        'fen' => 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
         'solution' => ['e2e4'],
         'difficulty' => 1200,
         'tags' => ['opening'],
@@ -44,6 +44,15 @@ $remove = static function (&$snapshot, $kind, $id, $revision) {
 
 $empty = chess_progress_empty();
 $assert(chess_progress_validate($empty) === $empty, 'empty snapshot is canonical');
+foreach ([
+    '8/8/8/8/8/8/8/8 w - - 0 1',
+    'not-a-fen',
+    'P3k3/8/8/8/8/8/8/4K3 w - - 0 1',
+] as $fen) {
+    $invalidProblem = $problem();
+    $invalidProblem['fen'] = $fen;
+    $assert(chess_progress_problem($invalidProblem) === null, "invalid problem FEN rejected: {$fen}");
+}
 $wireObject = json_decode(json_encode(chess_progress_wire($empty)));
 $assert(is_object($wireObject->progress), 'empty progress stays a JSON object');
 $assert(is_object($wireObject->sync->records->favorites), 'empty record map stays a JSON object');
@@ -59,6 +68,93 @@ $full['sync']['ratingRevision'] = 15;
 $full['sync']['revision'] = 15;
 $full['sync']['dirty'] = true;
 $assert(chess_progress_validate($full) === $full, 'all progress collections validate together');
+
+$shared = $full;
+$shared['problemSets']['基础训练']['shareToken'] = str_repeat('a', 43);
+$assert(chess_progress_validate($shared)['problemSets']['基础训练']['shareToken'] === str_repeat('a', 43), 'valid share token survives validation');
+$bad = $shared;
+$bad['problemSets']['基础训练']['shareToken'] = str_repeat('a', 42);
+$assert(chess_progress_validate($bad) === null, 'short share token is rejected');
+$bad = $shared;
+$bad['problemSets']['基础训练']['shareToken'] = str_repeat('a', 43) . "\n";
+$assert(chess_progress_validate($bad) === null, 'share token cannot contain a newline');
+$found = chess_progress_find_share($shared, 7, str_repeat('a', 43));
+$assert($found['ownerId'] === 7 && $found['name'] === '基础训练' && !isset($found['problemSet']['shareToken']), 'share lookup returns only the matching public set');
+$assert(chess_progress_find_share($shared, 7, str_repeat('a', 43))['ownerId'] === 7, 'owner endpoint supplies the public owner id');
+$assert(chess_progress_find_share($shared, 7, str_repeat('b', 43)) === null, 'wrong share token finds nothing');
+$beforeShare = $shared['sync']['records']['problemSets']['基础训练'];
+$assert(chess_progress_apply_share($shared, '基础训练', 'publish'), 'publishing an existing share applies');
+$assert($shared['sync']['records']['problemSets']['基础训练'] === $beforeShare, 'publish is idempotent for an existing share');
+$published = $full;
+$beforePublish = $published['sync']['records']['problemSets']['基础训练'];
+$assert(chess_progress_apply_share($published, '基础训练', 'publish'), 'publish action applies');
+$assert($published['sync']['records']['problemSets']['基础训练'] > $beforePublish, 'publish creates a newer record revision');
+$oldToken = $shared['problemSets']['基础训练']['shareToken'];
+$assert(chess_progress_apply_share($shared, '基础训练', 'rotate'), 'rotate action applies');
+$assert($shared['problemSets']['基础训练']['shareToken'] !== $oldToken, 'rotate replaces the token');
+$assert(chess_progress_apply_share($shared, '基础训练', 'revoke'), 'revoke action applies');
+$assert(!isset($shared['problemSets']['基础训练']['shareToken']), 'revoke removes the token');
+$assert(chess_progress_find_share($shared, 7, $oldToken) === null, 'revoked token no longer resolves');
+$assert(chess_progress_validate($shared) !== null, 'shared snapshot remains valid after publish rotate revoke');
+
+$duplicate = $shared;
+$put($duplicate, 'problemSets', '另一份', ['name' => '另一份', 'count' => 0, 'savedAt' => 1, 'problems' => []], 15);
+$duplicate['problemSets']['基础训练']['shareToken'] = $oldToken;
+$duplicate['problemSets']['另一份']['shareToken'] = $oldToken;
+$assert(chess_progress_validate($duplicate) === null, 'one owner cannot reuse a share token');
+$ambiguous = $duplicate;
+$assert(chess_progress_find_share($ambiguous, 7, $oldToken) === null, 'ambiguous duplicate token resolves to nothing');
+
+$authoritative = $full;
+$assert(chess_progress_apply_share($authoritative, '基础训练', 'publish'), 'authoritative share publishes');
+$serverToken = $authoritative['problemSets']['基础训练']['shareToken'];
+[$merged, $conflicts] = chess_progress_merge($authoritative, $full, 2000);
+$assert(!$conflicts && $merged['problemSets']['基础训练']['shareToken'] === $serverToken, 'ordinary sync keeps the server token');
+$unpublished = $full;
+$unpublished['sync']['dirty'] = false;
+$injected = $unpublished;
+$injected['problemSets']['基础训练']['shareToken'] = str_repeat('c', 43);
+[$merged, $conflicts, $changed] = chess_progress_merge($unpublished, $injected, 2000);
+$assert(!$conflicts && !$changed && !isset($merged['problemSets']['基础训练']['shareToken']), 'ordinary sync cannot publish an injected token');
+
+$updated = $authoritative;
+$updated['problemSets']['基础训练']['problems'] = [$problem('p2')];
+$updated['problemSets']['基础训练']['count'] = 1;
+$updated['sync']['records']['problemSets']['基础训练']++;
+$updated['sync']['revision']++;
+[$merged, $conflicts] = chess_progress_merge($authoritative, $updated, 2000);
+$assert(!$conflicts && $merged['problemSets']['基础训练']['shareToken'] === $serverToken, 'newer set content keeps the server token');
+$assert($merged['problemSets']['基础训练']['problems'][0]['id'] === 'p2', 'newer set content still merges normally');
+
+$rotated = $authoritative;
+$assert(chess_progress_apply_share($rotated, '基础训练', 'rotate'), 'authoritative share rotates');
+$rotatedToken = $rotated['problemSets']['基础训练']['shareToken'];
+[$merged, $conflicts] = chess_progress_merge($rotated, $authoritative, 2000);
+$assert(!$conflicts && $merged['problemSets']['基础训练']['shareToken'] === $rotatedToken, 'old device cannot restore a rotated token');
+$assert(chess_progress_find_share($merged, 7, $serverToken) === null, 'rotated token no longer resolves after ordinary sync');
+$revoked = $rotated;
+$assert(chess_progress_apply_share($revoked, '基础训练', 'revoke'), 'authoritative share revokes');
+[$merged, $conflicts] = chess_progress_merge($revoked, $rotated, 2000);
+$assert(!$conflicts && !isset($merged['problemSets']['基础训练']['shareToken']), 'old device cannot restore a revoked token');
+$assert(chess_progress_find_share($merged, 7, $rotatedToken) === null, 'revoked token stays unavailable after ordinary sync');
+
+$exhausted = $full;
+$exhausted['sync']['revision'] = CHESS_PROGRESS_MAX_REVISION;
+$exhausted['sync']['dirty'] = false;
+$exhaustedIncoming = chess_progress_empty();
+$put($exhaustedIncoming, 'favorites', 'p2', true, CHESS_PROGRESS_MAX_REVISION);
+$exhaustedIncoming['sync']['revision'] = CHESS_PROGRESS_MAX_REVISION;
+[$merged, $conflicts, $changed] = chess_progress_merge($exhausted, $exhaustedIncoming, 0);
+$assert($merged === null && !$conflicts && !$changed, 'ordinary sync fails instead of reusing an exhausted revision');
+[$merged, $conflicts, $changed] = chess_progress_merge($exhausted, $exhausted, 0);
+$assert($merged !== null && !$conflicts && !$changed, 'idempotent sync still works at the revision ceiling');
+$threw = false;
+try {
+    chess_progress_apply_share($exhausted, '基础训练', 'rotate');
+} catch (RuntimeException $e) {
+    $threw = true;
+}
+$assert($threw, 'share changes fail instead of reusing an exhausted revision');
 
 foreach ([
     [['v' => 2], 'unsupported version'],

@@ -224,13 +224,14 @@ describe('first render after reload', () => {
     expect(calls).toEqual([['restore']]);
   });
 
-  it('waits for account identity before loading annotations or restoring a game', async () => {
+  it('waits for account identity before restoring a game and opening shared courseware', async () => {
     let release;
     const ready = new Promise((resolve) => {
       release = resolve;
     });
     const startApp = vi.fn();
     const refreshAnnotations = vi.fn();
+    const openSharedCourseware = vi.fn().mockResolvedValue(undefined);
     const account = { ready, player: () => ({ id: 101 }) };
     const bootstrap = mainSource.match(
       /void account\.ready\.then\(\(\) => \{[\s\S]*?\n\}\);/,
@@ -243,19 +244,23 @@ describe('first render after reload', () => {
       'boardPlayerId',
       'startApp',
       'annotationOverlay',
+      'openSharedCourseware',
       `${bootstrap}
        return { ready: () => identityReady, playerId: () => boardPlayerId };`,
-    )(account, false, null, startApp, { refresh: refreshAnnotations });
+    )(account, false, null, startApp, { refresh: refreshAnnotations }, openSharedCourseware);
 
     expect(startApp).not.toHaveBeenCalled();
     expect(refreshAnnotations).not.toHaveBeenCalled();
+    expect(openSharedCourseware).not.toHaveBeenCalled();
 
     release();
     await ready;
+    await Promise.resolve();
 
     expect(state.ready()).toBe(true);
     expect(state.playerId()).toBe(101);
     expect(refreshAnnotations).toHaveBeenCalledOnce();
     expect(startApp).toHaveBeenCalledOnce();
+    expect(openSharedCourseware).toHaveBeenCalledOnce();
   });
 });
