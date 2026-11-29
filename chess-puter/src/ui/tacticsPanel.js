@@ -23,6 +23,7 @@ import {
   updateRating,
   getRecommendedDifficultyRange,
   getMistakeQueue,
+  getReviewProblems,
 } from '../game/tacticsStore.js';
 
 const DIFFICULTY_MODES = [
@@ -122,7 +123,13 @@ export function mountTacticsPanel(container, {
     refresh() {
       panel.status = 'idle';
       panel.currentMoveIndex = 0;
-      panel.refreshAll();
+      const currentId = panel.problems[panel.currentIndex]?.id;
+      const saved = new Set(getReviewProblems().map((problem) => problem.id));
+      panel.problems = panel.problems.filter((problem) =>
+        problem.source !== 'review' || saved.has(problem.id));
+      selectAllProblems(panel, currentId);
+      panel.status = 'idle';
+      panel.refreshProblem();
     },
     selectLesson(ids) {
       panel.resetFilters();
@@ -286,7 +293,7 @@ function navButton(label, className, onClick) {
 }
 
 function problemText(problem, value) {
-  return problem.source === 'basic'
+  return problem.source === 'basic' || problem.source === 'review'
     ? document.createTextNode(value)
     : userText(value);
 }
@@ -905,16 +912,18 @@ function buildFormatGuide() {
 
 function allAvailableProblems(panel) {
   const merged = [...BASIC_PROBLEMS];
-  for (const problem of panel.problems) {
-    if (!merged.some((known) => known.id === problem.id)) merged.push(problem);
+  const ids = new Set(merged.map((problem) => problem.id));
+  for (const problem of [...getReviewProblems(), ...panel.problems]) {
+    if (ids.has(problem.id)) continue;
+    ids.add(problem.id);
+    merged.push(problem);
   }
   return merged;
 }
 
-function selectAllProblems(panel) {
-  const currentId = panel.problems[panel.currentIndex]?.id;
+function selectAllProblems(panel, selectedId = panel.problems[panel.currentIndex]?.id) {
   panel.resetFilters();
-  loadProblems(panel, allAvailableProblems(panel), currentId);
+  loadProblems(panel, allAvailableProblems(panel), selectedId);
 }
 
 function loadProblems(panel, problems, selectedId = null, reviewMode = false) {

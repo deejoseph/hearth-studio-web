@@ -76,6 +76,15 @@ describe('interface language', () => {
       .toBe('White is almost out of time — 00:10 remaining.');
     expect(translateText('白方走了 e4。')).toBe('White played e4.');
     expect(translateText('先登录再使用教练课件。')).toBe('Log in to use Coach Materials.');
+    expect(translateText('练习这些错着 (3)')).toBe('Practice these mistakes (3)');
+    expect(translateText('错着 · Nf3')).toBe('Blunder · Nf3');
+    expect(translateText('你走了 e4，找到更好的走法。')).toBe('You played e4. Find a better move.');
+    expect(translateText('第 1 回合白方 g4?? 亏了 9.41，局面从 -0.59 变成白方被将死；引擎要的是 e2→e4。'))
+      .toBe('Move 1 move, White g4?? lost 9.41, and the position changed from -0.59 to White is checkmated; the engine recommends e2→e4.');
+    expect(translateText('老师开课堂，学生用 4 位码进来。一对一无需举手；超过一名学生时，举手并由老师批准。'))
+      .toBe("The teacher starts a classroom, and students join with a 4-digit code. One-to-one classes need no hand-raising; with more than one student, students raise their hands and wait for the teacher's approval.");
+    expect(translateText('本次 2 题 · 找到比原走法更好的走法'))
+      .toBe('2 problems from this review · find a better move than the one played');
   });
 
   it('prefers the saved language, then falls back to the browser language', () => {

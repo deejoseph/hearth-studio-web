@@ -91,6 +91,7 @@ import { mountCoachComplaint } from './ui/coachComplaint.js';
 import { mountCoachApp } from './ui/coachApp.js';
 import { analyzeGame, CLASSIFY_ANNOT, CLASSIFY_LABEL, markFor } from './game/review.js';
 import { mountReviewPanel, mountReviewProgress } from './ui/reviewPanel.js';
+import { saveReviewProblems } from './game/tacticsStore.js';
 import { mountTacticsPanel } from './ui/tacticsPanel.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
@@ -1438,6 +1439,7 @@ function showReviewResults() {
     sans: reviewData.sans,
     gameOrigin,
     onPlyClick: (ply) => goToPly(ply),
+    onPractice: openReviewPractice,
     // 双人同屏（课堂、本地对战）时"你"没有意义，小结就按白方/黑方说
     viewerColor: mode === 'local' ? null : myColor,
   });
@@ -1617,6 +1619,23 @@ function openPractice(topicId) {
   els.tacticsDialogStep.textContent = `本节 ${topic.practiceIds.length} 题 · 在棋盘上走出答案`;
   if (!els.tacticsDialog.open) els.tacticsDialog.showModal();
   return true;
+}
+
+/** 复盘失误直接进练习弹窗；题目另行保存，关闭后仍可从完整题库找回。 */
+function openReviewPractice(problems) {
+  if (!Array.isArray(problems) || problems.length === 0) {
+    showToast('这盘棋没有可练习的错着。');
+    return;
+  }
+  openTactics();
+  if (!tacticsMode) return;
+
+  saveReviewProblems(problems);
+  els.tacticsDialog.classList.remove('lesson-mode');
+  els.tacticsDialogTitle.textContent = '复盘错题练习';
+  els.tacticsDialogStep.textContent = `本次 ${problems.length} 题 · 找到比原走法更好的走法`;
+  tacticsPanel.loadProblems(problems);
+  if (!els.tacticsDialog.open) els.tacticsDialog.showModal();
 }
 
 /** 收起题库并恢复原来的对局；面板本身留着，下次还是刚才那道题。 */
@@ -2616,14 +2635,17 @@ function updateModeUi() {
   els.classJoinInput.disabled = classBusy;
   if (teaching) {
     els.classCodeDisplay.textContent = classSession.code || '';
-    els.classModeNote.textContent = classSession.members.length > 1
+    els.classModeNote.textContent = classSession.handRequired
       ? '多人课堂：学生举手，老师批准后走一步。'
       : '单人课堂：无需举手，白黑双方都可以直接走。';
   }
   if (spectating) {
-    els.classStudentStatus.textContent = CLASS_HAND_NOTE[classSession.handStatus] ?? '等待老师走子……';
+    els.classStudentStatus.textContent = classSession.handRequired
+      ? CLASS_HAND_NOTE[classSession.handStatus] ?? '等待老师走子……'
+      : '无需举手，白黑双方都可以直接走。';
     const raised = classSession.handStatus === 'raised';
     els.classHandBtn.querySelector('.class-hand-label').textContent = raised ? '放下手' : '举手';
+    els.classHandBtn.classList.toggle('hidden', !classSession.handRequired);
     els.classHandBtn.disabled = classSession.handStatus === 'approved' || classRequestOut;
   }
 
@@ -2663,7 +2685,9 @@ function updateModeUi() {
     els.controlsHint.textContent =
       '只有开局的一方选颜色和时限，而且在线对弈的钟没有每步加时。';
   } else if (inClass) {
-    els.controlsHint.textContent = '单人课堂无需举手；学生加入后，学生举手并由老师批准。悔棋会生成支线。';
+    els.controlsHint.textContent = classSession.handRequired
+      ? '多人课堂需要举手，老师批准后走一步。悔棋会生成支线。'
+      : '一对一课堂无需举手，白黑双方可以直接走。悔棋会生成支线。';
   } else if (showColor) {
     els.controlsHint.textContent = '颜色和时限在开始新的一局时生效。';
   } else {
@@ -2765,7 +2789,7 @@ function movableColorNow() {
 function onSquarePress(square, event) {
   if (annotationOverlay.activeTool === 'arrow' || annotationOverlay.activeTool === 'erase') return;
   if (!tacticsMode && mode === 'class' && ['teaching', 'spectating'].includes(classUiState) && !classSession.canMove) {
-    showToast(classSession.isStudent ? '课堂里先看着 —— 要走棋就举手。' : '课堂已经不能走了。');
+    showToast(classSession.isStudent && classSession.handRequired ? '课堂里先看着 —— 要走棋就举手。' : '课堂已经不能走了。');
     return;
   }
   const movable = movableColorNow();
@@ -2798,7 +2822,7 @@ function onSquarePress(square, event) {
 function onSquareActivate(square) {
   if (annotationOverlay.activeTool === 'arrow' || annotationOverlay.activeTool === 'erase') return;
   if (!tacticsMode && mode === 'class' && ['teaching', 'spectating'].includes(classUiState) && !classSession.canMove) {
-    showToast(classSession.isStudent ? '课堂里先看着 —— 要走棋就举手。' : '课堂已经不能走了。');
+    showToast(classSession.isStudent && classSession.handRequired ? '课堂里先看着 —— 要走棋就举手。' : '课堂已经不能走了。');
     return;
   }
   const movable = movableColorNow();
@@ -4357,7 +4381,9 @@ function sitInClass(cls) {
   const text =
     classUiState === 'teaching'
       ? `课堂已开。课堂码 ${cls.code} —— 让学生输这四位数字进来。`
-      : `已进入课堂 ${cls.code}。${cls.you?.hand === 'approved' ? '老师已经让你走一步。' : '先看着，想走棋就举手。'}`;
+      : cls.you?.can_move
+        ? `已进入课堂 ${cls.code}。无需举手，现在可以直接走棋。`
+        : `已进入课堂 ${cls.code}。先看着，想走棋就举手。`;
   els.srStatus.textContent = text;
   showToast(text);
   track('Class Joined', { role: cls.you?.role });
@@ -4510,7 +4536,7 @@ function announceHand(cls) {
   const hand = cls.you?.hand ?? 'none';
   if (hand === classYourHand) return;
   classYourHand = hand;
-  if (hand === 'approved') {
+  if (classSession.handRequired && hand === 'approved') {
     els.srStatus.textContent = '老师让你走一步。现在可以动棋盘了。';
     showToast('老师让你走一步 —— 现在可以动棋盘了。');
   }
@@ -4536,9 +4562,9 @@ function updateClassRoster() {
       setPlayerName(name, member.nickname, `学生 ${member.id}`);
       const badge = document.createElement('span');
       badge.className = `class-hand-badge hand-${member.hand}`;
-      badge.textContent = CLASS_HAND_LABEL[member.hand] || '旁听';
+      badge.textContent = classSession.handRequired ? CLASS_HAND_LABEL[member.hand] || '旁听' : '可走';
       row.append(name, badge);
-      if (member.hand === 'raised' || member.hand === 'approved') {
+      if (classSession.handRequired && (member.hand === 'raised' || member.hand === 'approved')) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-small class-approve-btn';
@@ -4559,7 +4585,7 @@ async function approveStudent(playerId, approve) {
 
 /** Raise or lower this student's hand. */
 async function toggleHand() {
-  if (classUiState !== 'spectating' || !classSession.code) return;
+  if (classUiState !== 'spectating' || !classSession.code || !classSession.handRequired) return;
   const raising = classSession.handStatus !== 'raised';
   await classCall(() => (raising ? classSession.raiseHand() : classSession.lowerHand()));
 }

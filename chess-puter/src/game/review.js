@@ -16,8 +16,9 @@
  * 这样"损失"永远是"这手棋让走棋方变差了多少"。
  */
 
-import { scoreToCentipawns, uciToMove } from '../engine/stockfish.js';
+import { scoreToCentipawns } from '../engine/stockfish.js';
 import { Chess } from '../engine/chess.js';
+import { problemFromFen } from './tactics.js';
 
 /** 分类阈值（centipawns）。好棋要求跟引擎首选差距 ≤ 20 厘兵（约 1/5 子）。 */
 export const CLASSIFY_THRESHOLDS = {
@@ -287,4 +288,68 @@ export function countClassifications(results) {
     }
   }
   return counts;
+}
+
+const PRACTICE_RANK = { blunder: 0, mistake: 1, inaccuracy: 2 };
+
+/** 把本局可练习的失误转成单步题，保留原走法与引擎结论。 */
+export function mistakesToProblems(results = [], sans = []) {
+  const problems = new Map();
+  for (const result of results) {
+    if (!Object.hasOwn(PRACTICE_RANK, result?.classification)) continue;
+    if (typeof result.fenBefore !== 'string' || !result.fenBefore.trim()) continue;
+    if (typeof result.bestMove !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(result.bestMove)) continue;
+
+    const ply = Number.isSafeInteger(result.ply) ? result.ply : null;
+    const playedSan = typeof sans[ply] === 'string' && sans[ply]
+      ? sans[ply]
+      : playedMoveSan(result.fenBefore, result.move);
+    const loss = Number.isFinite(result.loss) ? Math.max(0, result.loss) : 0;
+    const options = {
+      source: 'review',
+      title: `${CLASSIFY_LABEL[result.classification]} · ${playedSan}`,
+      prompt: playedSan ? `你走了 ${playedSan}，找到更好的走法。` : '找到更好的走法。',
+      tags: ['复盘', CLASSIFY_LABEL[result.classification]],
+      difficulty: Math.max(600, Math.min(3000, 800 + Math.round(loss))),
+      review: {
+        ply,
+        playedMove: result.move ?? null,
+        playedSan,
+        classification: result.classification,
+        loss,
+        bestMove: result.bestMove,
+        evalBefore: result.evalBefore ?? null,
+        evalAfter: result.evalAfter ?? null,
+      },
+    };
+
+    try {
+      const problem = problemFromFen(result.fenBefore, [result.bestMove], options);
+      const previous = problems.get(problem.id);
+      if (!previous || comparePracticeProblems(problem, previous) < 0) {
+        problems.set(problem.id, problem);
+      }
+    } catch {
+      // 引擎偶尔会在无合法走法的终局返回占位值；校验不通过就不出题。
+    }
+  }
+  return [...problems.values()].sort(comparePracticeProblems);
+}
+
+function comparePracticeProblems(a, b) {
+  const rank = PRACTICE_RANK[a.review.classification] - PRACTICE_RANK[b.review.classification];
+  if (rank !== 0) return rank;
+  const loss = b.review.loss - a.review.loss;
+  if (loss !== 0) return loss;
+  return (a.review.ply ?? Number.MAX_SAFE_INTEGER) - (b.review.ply ?? Number.MAX_SAFE_INTEGER);
+}
+
+function playedMoveSan(fen, move) {
+  if (typeof move !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)) return '';
+  try {
+    const chess = new Chess(fen);
+    return chess.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] })?.san ?? '';
+  } catch {
+    return '';
+  }
 }

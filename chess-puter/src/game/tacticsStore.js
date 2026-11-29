@@ -45,6 +45,7 @@ function loadStore() {
         data.userRating = DEFAULT_RATING;
       }
       if (!Array.isArray(data.readTopics)) data.readTopics = [];
+      if (!Array.isArray(data.reviewProblems)) data.reviewProblems = [];
       return data;
     }
   } catch (e) {
@@ -54,6 +55,7 @@ function loadStore() {
     favorites: [],
     progress: {},
     problemSets: {},
+    reviewProblems: [],
     userRating: DEFAULT_RATING,
     readTopics: [],
   };
@@ -197,6 +199,20 @@ export function saveProblemSet(name, problems) {
   saveStore(store);
 }
 
+export function getReviewProblems() {
+  return [...loadStore().reviewProblems];
+}
+
+export function saveReviewProblems(problems) {
+  const store = loadStore();
+  const merged = new Map(store.reviewProblems.map((problem) => [problem.id, problem]));
+  for (const problem of problems) {
+    merged.set(problem.id, problem);
+  }
+  store.reviewProblems = [...merged.values()];
+  saveStore(store);
+}
+
 /**
  * 获取所有题目集名称。
  * @returns {string[]}
@@ -242,6 +258,9 @@ export function getStats() {
     for (const p of set.problems) {
       allProblems.add(p.id);
     }
+  }
+  for (const problem of store.reviewProblems) {
+    allProblems.add(problem.id);
   }
 
   for (const prog of Object.values(store.progress)) {

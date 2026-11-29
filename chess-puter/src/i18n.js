@@ -166,6 +166,21 @@ function renderPattern(source) {
   match = source.match(/^确定删除题目集「(.+)」？$/);
   if (match) return `Delete the puzzle set “${match[1]}”?`;
 
+  match = source.match(/^练习这些错着\s*\((\d+)\)$/);
+  if (match) return `Practice these mistakes (${match[1]})`;
+
+  match = source.match(/^复盘错题(?:\s*·\s*(.+))?$/);
+  if (match) return match[1] ? `Review mistake · ${match[1]}` : 'Review mistake';
+
+  match = source.match(/^(错着|漏着|不精确)\s*·\s*(.+)$/);
+  if (match) return `${translateText(match[1])} · ${match[2]}`;
+
+  match = source.match(/^你走了\s*(.+)，找到更好的走法。$/);
+  if (match) return `You played ${match[1]}. Find a better move.`;
+
+  match = source.match(/^本次\s*(\d+)\s*题\s*·\s*找到比原走法更好的走法$/);
+  if (match) return `${match[1]} problems from this review · find a better move than the one played`;
+
   match = source.match(/^(.*?)（(\d{4}-\d{2}-\d{2}) 填的）$/);
   if (match) return `${translateText(match[1])} (${match[2]} filled in)`;
 

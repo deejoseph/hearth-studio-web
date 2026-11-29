@@ -411,12 +411,23 @@ function chess_class_approve(array $class, $targetPlayerId, $approve, $isTeacher
     return ['err' => null, 'class' => $class, 'event' => $event, 'hand_status' => $newStatus];
 }
 
+function chess_class_requires_hands(array $members) {
+    $students = 0;
+    foreach ($members as $member) {
+        if (($member['role'] ?? null) === CHESS_CLASS_STUDENT) {
+            $students++;
+        }
+    }
+    return $students > 1;
+}
+
 /**
  * 课堂公开状态（发给所有成员的 payload）。
  * $members 是 [{player_id, nickname, role, hand_status}] 数组。
  * $you 是当前请求者的角色信息。
  */
 function chess_class_public(array $class, array $members, $youId, $teacherCanTeach = true) {
+    $requiresHands = chess_class_requires_hands($members);
     $yourRole = null;
     $yourHand = CHESS_HAND_NONE;
     $canMove = false;
@@ -425,7 +436,8 @@ function chess_class_public(array $class, array $members, $youId, $teacherCanTea
             $yourRole = $m['role'];
             $yourHand = $m['hand_status'];
             $canMove = ($m['role'] === CHESS_CLASS_TEACHER && $teacherCanTeach)
-                || ($m['hand_status'] === CHESS_HAND_APPROVED);
+                || ($m['role'] === CHESS_CLASS_STUDENT && (!$requiresHands
+                    || $m['hand_status'] === CHESS_HAND_APPROVED));
             break;
         }
     }

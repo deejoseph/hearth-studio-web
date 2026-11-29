@@ -17,6 +17,7 @@ import {
   countClassifications,
   findCriticalMoments,
   markFor,
+  mistakesToProblems,
 } from '../game/review.js';
 import { buildReviewSummary } from '../game/summary.js';
 import { moveLabels } from '../game/position.js';
@@ -31,10 +32,13 @@ import { mountEvalGraph } from './evalGraph.js';
  * @param {string[]} options.sans - 每手棋的 SAN 格式
  * @param {string} options.gameOrigin - 开局 FEN，用于算回合号
  * @param {function} options.onPlyClick - 点击走法时的回调 (ply) => void
+ * @param {function} [options.onPractice] - 点击个性化练习时的回调 (problems) => void
  * @param {'w'|'b'|null} [options.viewerColor] - 看棋的人执哪方，小结用它说"你/对方"
  * @returns {{ update: function, destroy: function }}
  */
-export function mountReviewPanel(container, { results, sans, gameOrigin, onPlyClick, viewerColor = null }) {
+export function mountReviewPanel(container, {
+  results, sans, gameOrigin, onPlyClick, onPractice, viewerColor = null,
+}) {
   container.innerHTML = '';
   container.classList.add('review-panel');
 
@@ -57,6 +61,19 @@ export function mountReviewPanel(container, { results, sans, gameOrigin, onPlyCl
   const statsSection = createSection('走法统计');
   statsSection.appendChild(createStatsDisplay(counts, results.length));
   container.appendChild(statsSection);
+
+  const practiceProblems = mistakesToProblems(results, sans);
+  if (onPractice && practiceProblems.length > 0) {
+    const practiceSection = createSection('个性化练习');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-primary review-practice-button';
+    button.textContent = `练习这些错着 (${practiceProblems.length})`;
+    button.title = '把本局错着加入练习，答错后进入错题本';
+    button.addEventListener('click', () => onPractice(practiceProblems));
+    practiceSection.appendChild(button);
+    container.appendChild(practiceSection);
+  }
 
   // 阈值说明
   const legendSection = createSection('标注说明');
@@ -349,8 +366,8 @@ function createThresholdLegend() {
     { annot: 'best', label: '最佳', desc: '和引擎首选一致' },
     { annot: 'good', label: '好棋', desc: `亏损 ≤ ${CLASSIFY_THRESHOLDS.inaccuracy} 厘兵` },
     { annot: 'inaccuracy', label: '不精确', desc: `亏损 ${CLASSIFY_THRESHOLDS.inaccuracy}–${CLASSIFY_THRESHOLDS.mistake} 厘兵` },
-    { annot: 'mistake', label: '错着', desc: `亏损 ${CLASSIFY_THRESHOLDS.mistake}–${CLASSIFY_THRESHOLDS.blunder} 厘兵` },
-    { annot: 'blunder', label: '漏着', desc: `亏损 > ${CLASSIFY_THRESHOLDS.blunder} 厘兵` },
+    { annot: 'mistake', label: CLASSIFY_LABEL.mistake, desc: `亏损 ${CLASSIFY_THRESHOLDS.mistake}–${CLASSIFY_THRESHOLDS.blunder} 厘兵` },
+    { annot: 'blunder', label: CLASSIFY_LABEL.blunder, desc: `亏损 > ${CLASSIFY_THRESHOLDS.blunder} 厘兵` },
   ];
 
   for (const { annot, label, desc } of items) {

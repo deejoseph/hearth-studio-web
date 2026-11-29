@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Chess } from '../src/engine/chess.js';
+import { ClassSession } from '../src/net/classroom.js';
 import {
   appendToBranch,
   branchAt,
@@ -583,6 +584,45 @@ describe('课堂悔棋、支线与重放', () => {
     );
     expect(describe('class', 'w', (c) => c === 'w' ? '白方' : '黑方', (c) => c === 'w' ? 'b' : 'w'))
       .toMatchObject({ title: '黑方获胜', sub: '将死 —— 白方的王无路可走。' });
+  });
+});
+
+describe('课堂一对一举手规则', () => {
+  function sessionWithStudents(count) {
+    const session = new ClassSession();
+    session.code = '1234';
+    session.cls = {
+      code: '1234',
+      status: 'open',
+      you: { role: 'student', hand: 'none', can_move: count <= 1 },
+      members: [
+        { id: 1, role: 'teacher', hand: 'none' },
+        ...Array.from({ length: count }, (_, index) => ({
+          id: index + 2, role: 'student', hand: 'none',
+        })),
+      ],
+    };
+    return session;
+  }
+
+  it('老师加一名学生无需举手，第二名学生会开启举手', () => {
+    const one = sessionWithStudents(1);
+    expect(one.studentCount).toBe(1);
+    expect(one.handRequired).toBe(false);
+    expect(one.canMove).toBe(true);
+    const group = sessionWithStudents(2);
+    expect(group.handRequired).toBe(true);
+    expect(group.canMove).toBe(false);
+  });
+
+  it('多人退回一对一后自动恢复直接走棋', () => {
+    const session = sessionWithStudents(2);
+    expect(session.handRequired).toBe(true);
+    session.cls.members.pop();
+    session.cls.you.can_move = true;
+    expect(session.studentCount).toBe(1);
+    expect(session.handRequired).toBe(false);
+    expect(session.canMove).toBe(true);
   });
 });
 

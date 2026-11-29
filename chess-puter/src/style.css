@@ -4224,6 +4224,10 @@ body.review-open .review-sheet .review-panel {
   margin-bottom: 8px;
 }
 
+.review-practice-button {
+  width: 100%;
+}
+
 /* 小结：一句一段，行距比数字区松，手机上也能一句句扫 */
 .review-summary {
   display: flex;

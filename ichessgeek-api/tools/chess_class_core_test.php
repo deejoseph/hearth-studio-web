@@ -305,6 +305,28 @@ $assert($whiteTurn['turn'] === CHESS_ENGINE_WHITE, 'the opening position is whit
 $afterE4 = chess_class_public($classAt('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1'), $members([[1, 'T', CHESS_CLASS_TEACHER]]), 1);
 $assert($afterE4['turn'] === CHESS_ENGINE_BLACK, 'after e4 it is black to move');
 
+// 一对一和多人按学生人数切换举手权限。
+$oneStudent = $members([
+    [1, 'Teacher', CHESS_CLASS_TEACHER, CHESS_HAND_NONE],
+    [2, 'Alice', CHESS_CLASS_STUDENT, CHESS_HAND_RAISED],
+]);
+$oneStudentView = chess_class_public($class, $oneStudent, 2);
+$assert($oneStudentView['you']['can_move'] === true, 'the only student can move without approval');
+$assert(chess_class_requires_hands($oneStudent) === false, 'one student does not require hands');
+
+$twoStudents = $members([
+    [1, 'Teacher', CHESS_CLASS_TEACHER, CHESS_HAND_NONE],
+    [2, 'Alice', CHESS_CLASS_STUDENT, CHESS_HAND_NONE],
+    [3, 'Bob', CHESS_CLASS_STUDENT, CHESS_HAND_APPROVED],
+]);
+$assert(chess_class_requires_hands($twoStudents) === true, 'two students require hands');
+$assert(chess_class_public($class, $twoStudents, 2)['you']['can_move'] === false,
+    'a student in a group needs approval');
+$assert(chess_class_public($class, $twoStudents, 3)['you']['can_move'] === true,
+    'an approved student in a group can move');
+$assert(chess_class_public($class, $oneStudent, 2)['you']['can_move'] === true,
+    'leaving the group restores direct moves for the remaining student');
+
 /* ==========================================================================
  * 9. 生命周期：完整模拟一个课堂
  * ======================================================================== */
@@ -344,9 +366,14 @@ $annotated = chess_class_annotate($class, [['type' => 'square', 'square' => 'e4'
 $assert($annotated['err'] === null, 'lifecycle: teacher annotates');
 $class = $annotated['class'];
 
-// 公开视图：Alice 现在不能走了（hand_status = none）
+// 一对一 Alice 走完后仍可直接走，不需要再次批准。
 $view = chess_class_public($class, $roster, 2);
-$assert($view['you']['can_move'] === false, 'lifecycle: Alice cannot move after her turn');
+$assert($view['you']['can_move'] === true, 'lifecycle: the only student can keep moving directly');
+
+// 第二名学生加入后恢复举手权限。
+$roster[] = ['player_id' => 3, 'nickname' => 'Bob', 'role' => CHESS_CLASS_STUDENT, 'hand_status' => CHESS_HAND_NONE];
+$view = chess_class_public($class, $roster, 2);
+$assert($view['you']['can_move'] === false, 'lifecycle: a second student restores hand-raising');
 
 // 老师关闭课堂
 $class['status'] = CHESS_CLASS_CLOSED;

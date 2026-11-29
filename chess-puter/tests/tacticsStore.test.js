@@ -5,6 +5,8 @@ import {
   getProblemSetNames,
   getMistakeQueue,
   getProgress,
+  getReviewProblems,
+  getStats,
   getUserRating,
   isFavorite,
   loadProblemSet,
@@ -12,6 +14,7 @@ import {
   getReadTopics,
   recordAttempt,
   saveProblemSet,
+  saveReviewProblems,
   setTacticsPlayer,
   setUserRating,
   toggleFavorite,
@@ -130,6 +133,43 @@ describe('账号隔离', () => {
     expect(isFavorite('b')).toBe(false);
     setTacticsPlayer(1);
     expect(isFavorite('a')).toBe(true);
+  });
+});
+
+describe('复盘题存储', () => {
+  const problem = { id: 'review-a', source: 'review', fen: 'fen', solution: ['d2d4'] };
+
+  it('按 ID 合并，重复保存不增生，统计包含复盘题', () => {
+    saveReviewProblems([problem]);
+    saveReviewProblems([{ ...problem, title: '更新后的标题' }]);
+    saveReviewProblems([{ ...problem, id: 'review-b' }]);
+    expect(getReviewProblems()).toEqual([
+      { ...problem, title: '更新后的标题' },
+      { ...problem, id: 'review-b' },
+    ]);
+    expect(getStats().total).toBe(2);
+  });
+
+  it('游客与账号各自保存，切回来后仍能读取', () => {
+    saveReviewProblems([{ ...problem, id: 'guest-review' }]);
+    setTacticsPlayer(1);
+    expect(getReviewProblems()).toEqual([]);
+    saveReviewProblems([{ ...problem, id: 'account-review' }]);
+    setTacticsPlayer(2);
+    expect(getReviewProblems()).toEqual([]);
+    setTacticsPlayer(null);
+    expect(getReviewProblems().map((item) => item.id)).toEqual(['guest-review']);
+    setTacticsPlayer(1);
+    expect(getReviewProblems().map((item) => item.id)).toEqual(['account-review']);
+  });
+
+  it('补齐旧账号数据缺失的复盘题数组', () => {
+    localStorage.setItem('chess-tactics-store:guest', JSON.stringify({
+      favorites: [], progress: {}, problemSets: {}, userRating: 1000, readTopics: [],
+    }));
+    expect(getReviewProblems()).toEqual([]);
+    saveReviewProblems([problem]);
+    expect(getReviewProblems()).toEqual([problem]);
   });
 });
 

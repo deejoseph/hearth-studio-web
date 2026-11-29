@@ -70,7 +70,7 @@ $mutations = [
         "    if (false) {\n        return ['err' => null, 'class' => \$class, 'event' => null];\n    }\n    \$newStatus = \$approve ? CHESS_HAND_APPROVED : CHESS_HAND_NONE;",
     ],
     'M8 公开视图角色判定错' => [
-        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER && \$teacherCanTeach)\n                || (\$m['hand_status'] === CHESS_HAND_APPROVED);",
+        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER && \$teacherCanTeach)\n                || (\$m['role'] === CHESS_CLASS_STUDENT && (!\$requiresHands\n                    || \$m['hand_status'] === CHESS_HAND_APPROVED));",
         "            \$canMove = false;",
     ],
     'M9 回合读取错' => [
@@ -82,8 +82,12 @@ $mutations = [
         "        if (false) {\n            return ['err' => null, 'class' => \$class, 'event' => null];",
     ],
     'M11 公开视图无视教练资格' => [
-        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER && \$teacherCanTeach)\n                || (\$m['hand_status'] === CHESS_HAND_APPROVED);",
-        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER)\n                || (\$m['hand_status'] === CHESS_HAND_APPROVED);",
+        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER && \$teacherCanTeach)\n                || (\$m['role'] === CHESS_CLASS_STUDENT && (!\$requiresHands\n                    || \$m['hand_status'] === CHESS_HAND_APPROVED));",
+        "            \$canMove = (\$m['role'] === CHESS_CLASS_TEACHER)\n                || (\$m['role'] === CHESS_CLASS_STUDENT && (!\$requiresHands\n                    || \$m['hand_status'] === CHESS_HAND_APPROVED));",
+    ],
+    'M12 一名学生也要求举手' => [
+        "    return \$students > 1;",
+        "    return \$students >= 1;",
     ],
     '控制：一个字都不改' => [null, null],
 ];

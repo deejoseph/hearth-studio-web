@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASIC_PROBLEMS } from '../src/game/basicProblems.js';
-import { getProgress, recordAttempt, saveProblemSet, setTacticsPlayer } from '../src/game/tacticsStore.js';
+import {
+  getProgress, recordAttempt, saveProblemSet, saveReviewProblems, setTacticsPlayer,
+} from '../src/game/tacticsStore.js';
 import { mountTacticsPanel } from '../src/ui/tacticsPanel.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -262,6 +264,57 @@ describe('教程推荐选题', () => {
     expect(panel.selectProblemById('basic-rules-castle')).toBe(true);
     expect(panel.getState().currentProblemId).toBe('basic-rules-castle');
     expect(panel.getState().problems.some((problem) => problem.id === 'custom')).toBe(true);
+  });
+});
+
+describe('复盘题', () => {
+  const problem = {
+    id: 'generated-review',
+    source: 'review',
+    title: '错着 · e4',
+    prompt: '你走了 e4，找到更好的走法。',
+    tags: ['复盘', '错着'],
+    fen: START_FEN,
+    solution: ['d2d4'],
+    difficulty: 1000,
+  };
+
+  it('保存后进入完整题库，答错进入错题本和复习队列', () => {
+    saveReviewProblems([problem]);
+    const { container, panel } = mount({ problems: [] });
+    panel.selectAll();
+    expect(panel.getState().problems.some((item) => item.id === problem.id)).toBe(true);
+    expect(panel.selectProblemById(problem.id)).toBe(true);
+
+    expect(panel.checkMove('e2e4')).toBe(false);
+    expect(getProgress(problem.id)).toMatchObject({ attempts: 1, solved: false });
+    enableMistakesFilter(container);
+    expect(visibleProblemIds(container)).toEqual([problem.id]);
+    expect(reviewButton(container).textContent).toBe('复习错题 (1)');
+  });
+
+  it('切号后移除上一账号的复盘题，切回后恢复', () => {
+    setTacticsPlayer(1);
+    saveReviewProblems([problem]);
+    const { panel } = mount({ problems: [problem] });
+    expect(panel.getState().currentProblemId).toBe(problem.id);
+
+    setTacticsPlayer(2);
+    panel.refresh();
+    expect(panel.getState().problems.some((item) => item.id === problem.id)).toBe(false);
+
+    setTacticsPlayer(1);
+    panel.refresh();
+    expect(panel.getState().problems.some((item) => item.id === problem.id)).toBe(true);
+  });
+
+  it('复盘题内容交给界面翻译，不按用户导入内容保护', () => {
+    const selectors = ['tactics-hint', 'problem-id', 'problem-tags'];
+    const children = (container) => selectors.flatMap((className) =>
+      findAll(container, (node) => node.className === className).flatMap((node) => node.children));
+    const content = children(mount({ problems: [problem] }).container);
+    expect(content.length).toBeGreaterThan(0);
+    expect(content.every((child) => child.name === '#text')).toBe(true);
   });
 });
 

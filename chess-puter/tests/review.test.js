@@ -10,6 +10,7 @@ import {
   markFor,
   nagFor,
   CLASSIFY_LABEL,
+  mistakesToProblems,
 } from '../src/game/review.js';
 import { Chess } from '../src/engine/chess.js';
 
@@ -128,6 +129,88 @@ describe('thresholds', () => {
     expect(CLASSIFY_LABEL.inaccuracy).toBe('不精确');
     expect(CLASSIFY_LABEL.good).toBe('好棋');
     expect(CLASSIFY_LABEL.best).toBe('最佳');
+  });
+});
+
+describe('mistakesToProblems', () => {
+  const start = new Chess().fen();
+  const result = (overrides = {}) => ({
+    ply: 0,
+    fen: start,
+    fenBefore: start,
+    move: 'e2e4',
+    bestMove: 'd2d4',
+    classification: 'blunder',
+    loss: 250,
+    evalBefore: 20,
+    evalAfter: -230,
+    ...overrides,
+  });
+
+  it('只把错着、漏着和不精确转成单步题，并保留原走法结论', () => {
+    const afterE4 = new Chess();
+    afterE4.move('e4');
+    const afterE5 = new Chess(afterE4.fen());
+    afterE5.move('e5');
+    const afterNf3 = new Chess(afterE5.fen());
+    afterNf3.move('Nf3');
+    const problems = mistakesToProblems([
+      result({ classification: 'best' }),
+      result({ classification: 'good' }),
+      result({ ply: 1, fenBefore: afterE4.fen(), move: 'e7e5', bestMove: 'd7d5', classification: 'inaccuracy', loss: 60 }),
+      result({ ply: 2, fenBefore: afterE5.fen(), move: 'g1f3', bestMove: 'd2d4', classification: 'mistake', loss: 150 }),
+      result({ ply: 3, fenBefore: afterNf3.fen(), move: 'f8c5', bestMove: 'd7d5', classification: 'blunder', loss: 300 }),
+    ], ['e4', 'e5', 'Nf3', 'Bc5']);
+
+    expect(problems.map((problem) => problem.review.classification))
+      .toEqual(['blunder', 'mistake', 'inaccuracy']);
+    expect(problems[0]).toMatchObject({
+      fen: afterNf3.fen(),
+      solution: ['d7d5'],
+      source: 'review',
+      difficulty: 1100,
+      prompt: '你走了 Bc5，找到更好的走法。',
+      review: {
+        ply: 3,
+        playedMove: 'f8c5',
+        playedSan: 'Bc5',
+        classification: 'blunder',
+        loss: 300,
+        bestMove: 'd7d5',
+        evalBefore: 20,
+        evalAfter: -230,
+      },
+    });
+  });
+
+  it('跳过缺局面、缺最佳走法和非法最佳走法的结果', () => {
+    expect(mistakesToProblems([
+      result({ fenBefore: undefined }),
+      result({ fenBefore: 'not a fen' }),
+      result({ bestMove: '(none)' }),
+      result({ bestMove: 'e2e5' }),
+      null,
+    ])).toEqual([]);
+    expect(mistakesToProblems([result({ classification: 'best' })])).toEqual([]);
+  });
+
+  it('同一局面与解法只留一道，重复时保留更严重的失误', () => {
+    const problems = mistakesToProblems([
+      result({ ply: 4, classification: 'inaccuracy', loss: 40 }),
+      result({ ply: 2, classification: 'mistake', loss: 120 }),
+      result({ ply: 1, classification: 'blunder', loss: 210 }),
+      result({ ply: 0, classification: 'blunder', loss: 310 }),
+    ], ['e4', 'e4', 'e4', 'e4', 'e4']);
+    expect(problems).toHaveLength(1);
+    expect(problems[0].review).toMatchObject({ ply: 0, classification: 'blunder', loss: 310 });
+  });
+
+  it('没有 SAN 时从原局面算出，缺原走法也不会阻断练习', () => {
+    const withSan = mistakesToProblems([result()])[0];
+    expect(withSan.review.playedSan).toBe('e4');
+    const withoutPlayed = mistakesToProblems([result({ move: null })])[0];
+    expect(withoutPlayed.review.playedSan).toBe('');
+    expect(withoutPlayed.prompt).toBe('找到更好的走法。');
   });
 });
 

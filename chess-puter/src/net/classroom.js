@@ -78,6 +78,14 @@ export class ClassSession {
     return this.cls?.members ?? [];
   }
 
+  get studentCount() {
+    return this.members.filter((member) => member.role === 'student').length;
+  }
+
+  get handRequired() {
+    return this.studentCount > 1;
+  }
+
   get raisedHands() {
     return this.members.filter((m) => m.hand === 'raised');
   }

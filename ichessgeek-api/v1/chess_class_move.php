@@ -1,7 +1,7 @@
 <?php
 /**
  * 课堂走子。POST JSON: {code, san}
- * 老师随时可走；学生只有被批准（hand_status=approved）后才能走。
+ * 老师随时可走；一对一学生直接走，多名学生需老师批准后走。
  * 走子合法性由 chess_engine 裁判，和 1v1 房间同一套标准。
  */
 require_once __DIR__ . '/chess_guard.php';
@@ -49,7 +49,9 @@ try {
             chess_lock_player_standing($conn, $class['teacher_id']);
             $teacherCanTeach = chess_player_can_teach($conn, $class['teacher_id']);
         }
-        $canMove = $isTeacher || $member['hand_status'] === CHESS_HAND_APPROVED;
+        $canMove = $isTeacher
+            || !chess_class_requires_hands(chess_class_members($conn, $class['id']))
+            || $member['hand_status'] === CHESS_HAND_APPROVED;
         $public = static fn (array $state) => chess_class_public(
             $state,
             chess_class_members($conn, $state['id']),
