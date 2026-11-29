@@ -4843,6 +4843,8 @@ let coachDirectory = null;
 let coachLightbox = null;
 let coachEnrollment = null;
 let coachComplaint = null;
+let identityReady = false;
+let boardPlayerId = null;
 
 /** null = 资格还在查询；投诉入口必须等明确知道“不是教练”后才出现。 */
 function coachTeachState() {
@@ -4859,6 +4861,17 @@ const account = mountAccount({
   onSignOut: handleSignedOut,
   // 身份一落定就问一次偏好和一次教练资格：那两行不能是上个账号留下的。
   onIdentity: () => {
+    if (identityReady) {
+      annotationOverlay.refresh();
+      const nextPlayerId = account.player()?.id ?? null;
+      if (nextPlayerId !== boardPlayerId) {
+        boardPlayerId = nextPlayerId;
+        if (mode === 'computer' || mode === 'local') {
+          hasSave = true;
+          if (!restoreGame()) newGame();
+        }
+      }
+    }
     libraryPanel.refresh();
     tacticsPanel?.refresh();
     learnPanel?.refresh();
@@ -5300,4 +5313,9 @@ function startApp() {
   else if (!restoreGame()) newGame();
 }
 
-startApp();
+void account.ready.then(() => {
+  identityReady = true;
+  boardPlayerId = account.player()?.id ?? null;
+  annotationOverlay.refresh();
+  startApp();
+});

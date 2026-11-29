@@ -104,7 +104,7 @@ function mount({ search = '' } = {}) {
   toasts = [];
   vi.stubGlobal('fetch', fetchImpl ?? vi.fn());
 
-  mountAccount({ showToast: (text) => toasts.push(text) });
+  return mountAccount({ showToast: (text) => toasts.push(text) });
 }
 
 /** Everything the panel has promised to do by now has run. */
@@ -149,11 +149,43 @@ describe('on load', () => {
     fetchImpl = vi.fn(async () => {
       throw new Error('off line');
     });
-    mount();
-    await settled();
+    const panel = mount();
+    await panel.ready;
     // The board still works; a dead API must not look like a broken game.
     expect(toasts).toEqual([]);
     expect(nodes.get('account-chip-label').textContent).toBe('登录');
+  });
+
+  it('keeps ready pending until the identity answer arrives', async () => {
+    let release;
+    fetchImpl = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    const panel = mount();
+    let resolved = false;
+    void panel.ready.then(() => {
+      resolved = true;
+    });
+    await settled();
+
+    expect(resolved).toBe(false);
+    expect(panel.player()).toBe(null);
+
+    release(
+      jsonReply({
+        ok: true,
+        signed_in: true,
+        verified: true,
+        player: { id: 101, nickname: 'Joe', email: 'joe@example.com', verified: true },
+      }),
+    );
+    await panel.ready;
+
+    expect(resolved).toBe(true);
+    expect(panel.player().id).toBe(101);
   });
 });
 

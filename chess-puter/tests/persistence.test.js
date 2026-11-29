@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, it, expect } from 'vitest';
-import { parseSavedGame } from '../src/game/persistence.js';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import {
+  clearGame,
+  loadGame,
+  parseSavedGame,
+  saveGame,
+  setGamePlayer,
+} from '../src/game/persistence.js';
 
 const mainSource = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
@@ -22,6 +28,31 @@ const valid = () => ({
 });
 
 const withSave = (patch) => parseSavedGame({ ...valid(), ...patch });
+
+const game = (myColor = 'w', to = 'e4') => ({
+  mode: 'computer',
+  myColor,
+  time: '5+3',
+  moves: [{ from: 'e2', to, promotion: null }],
+  clock: { w: 298000, b: 299500 },
+  clockStack: [{ w: 300000, b: 300000 }],
+});
+
+let storage;
+
+beforeEach(() => {
+  storage = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: (key) => storage.get(key) ?? null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key),
+  });
+  setGamePlayer(null);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('reading a saved game', () => {
   it('accepts what the app writes', () => {
@@ -101,6 +132,56 @@ describe('reading a saved game', () => {
   });
 });
 
+describe('account-specific game saves', () => {
+  it('keeps guest and signed-in games in separate buckets', () => {
+    saveGame(game('w', 'e4'));
+    setGamePlayer(101);
+    saveGame(game('b', 'd4'));
+    setGamePlayer(202);
+
+    expect(loadGame()).toBe(null);
+    expect([...storage.keys()].sort()).toEqual([
+      'chess-game:101',
+      'chess-game:guest',
+    ]);
+
+    setGamePlayer(101);
+    expect(loadGame()).toMatchObject({ myColor: 'b' });
+    expect(loadGame().moves[0]).toMatchObject({ from: 'e2', to: 'd4' });
+
+    setGamePlayer(null);
+    expect(loadGame()).toMatchObject({ myColor: 'w' });
+    expect(loadGame().moves[0]).toMatchObject({ from: 'e2', to: 'e4' });
+  });
+
+  it('clears only the current account when a game is discarded', () => {
+    saveGame(game('w', 'e4'));
+    setGamePlayer(101);
+    saveGame(game('b', 'd4'));
+    setGamePlayer(202);
+    saveGame(game('b', 'e5'));
+
+    clearGame();
+
+    expect(loadGame()).toBe(null);
+    expect(storage.has('chess-game:guest')).toBe(true);
+    expect(storage.has('chess-game:101')).toBe(true);
+    expect(storage.has('chess-game:202')).toBe(false);
+  });
+
+  it('drops the old shared save on first identity setup without touching guest data', async () => {
+    storage.set('chess-game', JSON.stringify(valid()));
+    storage.set('chess-game:guest', JSON.stringify(valid()));
+    vi.resetModules();
+    const fresh = await import('../src/game/persistence.js');
+
+    fresh.setGamePlayer(null);
+
+    expect(storage.has('chess-game')).toBe(false);
+    expect(fresh.loadGame()).toMatchObject({ mode: 'computer', myColor: 'b' });
+  });
+});
+
 describe('first render after reload', () => {
   function harness(mode, { invited = null, hasSave = false } = {}) {
     const calls = [];
@@ -141,5 +222,40 @@ describe('first render after reload', () => {
     const { startApp, calls } = harness(mode, { hasSave: true });
     startApp();
     expect(calls).toEqual([['restore']]);
+  });
+
+  it('waits for account identity before loading annotations or restoring a game', async () => {
+    let release;
+    const ready = new Promise((resolve) => {
+      release = resolve;
+    });
+    const startApp = vi.fn();
+    const refreshAnnotations = vi.fn();
+    const account = { ready, player: () => ({ id: 101 }) };
+    const bootstrap = mainSource.match(
+      /void account\.ready\.then\(\(\) => \{[\s\S]*?\n\}\);/,
+    )?.[0];
+    if (!bootstrap) throw new Error('main.js 里找不到等待身份的启动代码');
+
+    const state = new Function(
+      'account',
+      'identityReady',
+      'boardPlayerId',
+      'startApp',
+      'annotationOverlay',
+      `${bootstrap}
+       return { ready: () => identityReady, playerId: () => boardPlayerId };`,
+    )(account, false, null, startApp, { refresh: refreshAnnotations });
+
+    expect(startApp).not.toHaveBeenCalled();
+    expect(refreshAnnotations).not.toHaveBeenCalled();
+
+    release();
+    await ready;
+
+    expect(state.ready()).toBe(true);
+    expect(state.playerId()).toBe(101);
+    expect(refreshAnnotations).toHaveBeenCalledOnce();
+    expect(startApp).toHaveBeenCalledOnce();
   });
 });

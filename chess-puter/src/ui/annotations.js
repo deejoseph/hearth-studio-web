@@ -13,6 +13,25 @@ const COLORS = {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const STORAGE_KEY = 'chess-annotations';
+let playerId = null;
+let initialized = false;
+
+function storageKey() {
+  return `${STORAGE_KEY}:${playerId ?? 'guest'}`;
+}
+
+export function setAnnotationPlayer(id) {
+  const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  if (initialized && next === playerId) return;
+  initialized = true;
+  playerId = next;
+  try {
+    // 旧数据没有归属，不能安全地送给当前登录的人。
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // 存储不可用时仍以空数据运行。
+  }
+}
 
 export class AnnotationOverlay {
   /**
@@ -23,7 +42,7 @@ export class AnnotationOverlay {
     this.boardFrame = boardFrame;
     this.ctx = ctx;
     this.svg = this._createSvg();
-    this.annotations = this._load(); // fen -> [{type, square, from, to, color}]
+    this.annotations = new Map();
     // 默认不选任何画笔：棋盘上第一下应该是走棋，不是往格子上涂颜色。开着画笔时
     // 点击格子会被这里吃掉，走子的那次 pointerdown 就白点了。
     this.activeTool = null; // 'square' | 'arrow' | 'erase' | null
@@ -55,7 +74,7 @@ export class AnnotationOverlay {
 
   _load() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(storageKey());
       if (!raw) return new Map();
       const obj = JSON.parse(raw);
       return new Map(Object.entries(obj));
@@ -67,10 +86,15 @@ export class AnnotationOverlay {
   _save() {
     try {
       const obj = Object.fromEntries(this.annotations);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+      localStorage.setItem(storageKey(), JSON.stringify(obj));
     } catch {
       // localStorage full or disabled — annotations still work in-memory
     }
+  }
+
+  refresh() {
+    this.annotations = this._load();
+    this._render();
   }
 
   /** End every local edit here: persist, repaint, and tell the room about it. */

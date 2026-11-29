@@ -13,7 +13,9 @@
 
 import { makeAccountApi, verifyNews } from '../net/auth.js';
 import { setLibraryPlayer, syncFromServer } from '../game/library.js';
+import { setGamePlayer } from '../game/persistence.js';
 import { setTacticsPlayer } from '../game/tacticsStore.js';
+import { setAnnotationPlayer } from './annotations.js';
 import { setUserText, userText } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -98,7 +100,9 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
 
   function paint() {
     setLibraryPlayer(player?.id ?? null);
+    setGamePlayer(player?.id ?? null);
     setTacticsPlayer(player?.id ?? null);
+    setAnnotationPlayer(player?.id ?? null);
     if (player) setUserText(el.chipLabel, player.nickname);
     else {
       el.chipLabel.removeAttribute('data-i18n-skip');
@@ -364,8 +368,7 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
     showToast(news.text);
   }
 
-  paint(); // the chip says 登录 until the server answers
-  refresh();
-
-  return { player: () => player, isAdmin: () => admin, open: (which) => openDialog(which) };
+  paint();
+  const ready = refresh();
+  return { player: () => player, isAdmin: () => admin, open: (which) => openDialog(which), ready };
 }

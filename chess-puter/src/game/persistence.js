@@ -16,6 +16,25 @@ const KEY = 'chess-game';
 const FORMAT = 1;
 /** Long enough for any real game; a guard against a pathological payload. */
 const MAX_PLIES = 1000;
+let playerId = null;
+let initialized = false;
+
+function storageKey() {
+  return `${KEY}:${playerId ?? 'guest'}`;
+}
+
+export function setGamePlayer(id) {
+  const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  if (initialized && next === playerId) return;
+  initialized = true;
+  playerId = next;
+  try {
+    // 旧数据没有归属，不能安全地送给当前登录的人。
+    localStorage.removeItem(KEY);
+  } catch {
+    // 存储不可用时仍以空数据运行。
+  }
+}
 
 const SQUARE = /^[a-h][1-8]$/;
 const PROMOTIONS = ['q', 'r', 'b', 'n'];
@@ -97,7 +116,7 @@ export function loadGame() {
   if (!store) return null;
   let data;
   try {
-    const raw = store.getItem(KEY);
+    const raw = store.getItem(storageKey());
     if (!raw) return null;
     data = JSON.parse(raw);
   } catch {
@@ -131,7 +150,7 @@ export function saveGame({ mode, myColor, time, moves, clock, clockStack }) {
     clockStack: (clockStack || []).map((c) => [Math.round(c.w), Math.round(c.b)]),
   };
   try {
-    store.setItem(KEY, JSON.stringify(payload));
+    store.setItem(storageKey(), JSON.stringify(payload));
   } catch {
     // Full or unavailable storage: the game still plays, it just won't survive
     // a reload. Never worth interrupting play over.
@@ -142,7 +161,7 @@ export function clearGame() {
   const store = storage();
   if (!store) return;
   try {
-    store.removeItem(KEY);
+    store.removeItem(storageKey());
   } catch {
     // Nothing else to try.
   }
