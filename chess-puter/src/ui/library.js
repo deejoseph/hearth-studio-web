@@ -11,7 +11,14 @@
  */
 
 import { LEVELS } from '../engine/ai.js';
-import { clearLibrary, loadLibrary, deleteFromServer } from '../game/library.js';
+import {
+  clearLibraryEverywhere,
+  getLibrarySyncState,
+  loadLibrary,
+  pendingLibraryCount,
+  removeEntry,
+  syncFromServer,
+} from '../game/library.js';
 import { bundleFilename, bundlePgn } from '../game/pgn.js';
 import { userText } from '../i18n.js';
 
@@ -81,9 +88,11 @@ function metaLine(entry) {
  *     onConfirm: () => void,
  *   ): void,
  *   download(name: string, text: string): void, // hands a file to the browser
+ *   onOpen?(entry: object, action: 'open'|'review'|'analyze'): boolean|void,
+ *   player?(): object|null,
  * }} deps
  */
-export function mountLibrary({ showToast, askConfirm, download }) {
+export function mountLibrary({ showToast, askConfirm, download, onOpen = () => {}, player = () => null }) {
   const el = {
     trigger: $('library-btn'),
     dialog: $('library-dialog'),
@@ -92,6 +101,8 @@ export function mountLibrary({ showToast, askConfirm, download }) {
     picked: $('library-picked'),
     list: $('library-list'),
     empty: $('library-empty'),
+    sync: $('library-sync'),
+    syncBtn: $('library-sync-btn'),
     exportBtn: $('library-export-btn'),
     clearBtn: $('library-clear-btn'),
     closeBtn: $('library-close-btn'),
@@ -106,6 +117,26 @@ export function mountLibrary({ showToast, askConfirm, download }) {
     el.picked.textContent = picked.size ? `已选 ${picked.size} 局` : '还没勾选';
     el.exportBtn.disabled = picked.size === 0;
     el.selectAll.checked = entries.length > 0 && picked.size === entries.length;
+  }
+
+  function paintSync() {
+    const pending = pendingLibraryCount();
+    const state = getLibrarySyncState();
+    if (!player()) el.sync.textContent = '未登录：存档只保存在这台设备。';
+    else if (state.code === 'conflict') el.sync.textContent = `有 ${state.conflicts.length} 条存档版本冲突，本地改动已保留，未覆盖服务器。`;
+    else if (state.code) el.sync.textContent = '同步未完成，本地改动已保留；可点“立即同步”重试。';
+    else if (pending > 0) el.sync.textContent = `有 ${pending} 条改动等待同步。`;
+    else el.sync.textContent = '已与服务器同步。';
+  }
+
+  function actionButton(entry, action, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-ghost library-row-action';
+    button.dataset.id = entry.id;
+    button.dataset.action = action;
+    button.textContent = label;
+    return button;
   }
 
   function row(entry) {
@@ -131,7 +162,15 @@ export function mountLibrary({ showToast, askConfirm, download }) {
 
     text.append(score, meta);
     label.append(box, text);
-    li.append(label);
+    const actions = document.createElement('div');
+    actions.className = 'library-row-actions';
+    actions.append(
+      actionButton(entry, 'open', '打开'),
+      actionButton(entry, 'review', '重新复盘'),
+      actionButton(entry, 'analyze', '重新分析'),
+      actionButton(entry, 'delete', '删除'),
+    );
+    li.append(label, actions);
     return li;
   }
 
@@ -147,6 +186,7 @@ export function mountLibrary({ showToast, askConfirm, download }) {
     el.list.classList.toggle('hidden', entries.length === 0);
     el.empty.classList.toggle('hidden', entries.length !== 0);
     paintPicked();
+    paintSync();
   }
 
   /** @returns {object[]} the ticked games, oldest first, as PGN wants them */
@@ -164,6 +204,9 @@ export function mountLibrary({ showToast, askConfirm, download }) {
         date: new Date(entry.at),
         control: entry.control,
         termination: entry.termination,
+        startFen: entry.startFen,
+        variations: entry.variations,
+        review: entry.review,
       }));
   }
 
@@ -192,6 +235,28 @@ export function mountLibrary({ showToast, askConfirm, download }) {
     paintPicked();
   });
 
+  el.list.addEventListener('click', (e) => {
+    const button = e.target;
+    const id = button?.dataset?.id;
+    const action = button?.dataset?.action;
+    const entry = entries.find((item) => item.id === id);
+    if (!entry || !action) return;
+    if (action === 'delete') {
+      askConfirm(
+        { title: '删除这条棋谱？', sub: '删除后会同步到其他设备。想保留请先导出。', confirmLabel: '删除' },
+        async () => {
+          button.disabled = true;
+          const ok = await removeEntry(id);
+          picked.delete(id);
+          render();
+          showToast(ok ? '棋谱已删除。' : '本机已删除，服务器删除失败；会在下次同步时重试。');
+        },
+      );
+      return;
+    }
+    if (onOpen(entry, action) !== false) el.dialog.close();
+  });
+
   // Ticking 全选 rebuilds the rows rather than touching sixty checkboxes: the
   // rows come from the same render() a tick would have produced anyway.
   el.selectAll.addEventListener('change', () => {
@@ -205,25 +270,40 @@ export function mountLibrary({ showToast, askConfirm, download }) {
 
   el.exportBtn.addEventListener('click', exportPicked);
   el.closeBtn.addEventListener('click', () => el.dialog.close());
+  el.syncBtn.addEventListener('click', async () => {
+    if (!player()) {
+      showToast('登录后才能跨设备同步棋谱。');
+      return;
+    }
+    el.syncBtn.disabled = true;
+    el.sync.textContent = '正在同步…';
+    await syncFromServer();
+    el.syncBtn.disabled = false;
+    render();
+    const state = getLibrarySyncState();
+    showToast(state.code === 'conflict'
+      ? '同步完成，但有版本冲突；本地改动已保留。'
+      : state.code
+        ? '同步未完成，本地改动已保留。'
+        : '棋谱库已同步。');
+  });
 
   el.clearBtn.addEventListener('click', () => {
     askConfirm(
       {
         title: '清空棋谱库？',
-        sub: `这 ${entries.length} 局会从这台设备上删掉。想留着的棋谱先导出。`,
+        sub: `这 ${entries.length} 局会从这台设备和服务器删掉。想留着的棋谱先导出。`,
         confirmLabel: '清空',
       },
       () => {
-        // Delete from server in the background; failure is silent (the local
-        // clear still happens, and server records will be overwritten on next
-        // sync if the player adds new games).
-        for (const entry of entries) {
-          deleteFromServer(entry.id);
-        }
-        clearLibrary();
+        const task = clearLibraryEverywhere();
         picked.clear();
         render();
-        showToast('棋谱库已清空。');
+        showToast('正在清空棋谱库…');
+        void task.then((ok) => {
+          render();
+          showToast(ok ? '棋谱库已清空。' : '本机已清空，服务器清空失败；会在下次同步时重试。');
+        });
       },
     );
   });

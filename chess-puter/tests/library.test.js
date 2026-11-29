@@ -3,8 +3,12 @@ import {
   MAX_GAMES,
   addEntry,
   clearLibrary,
+  clearLibraryEverywhere,
+  getLibrarySyncState,
   loadLibrary,
   parseEntry,
+  pendingLibraryCount,
+  removeEntry,
   setLibraryPlayer,
   syncFromServer,
 } from '../src/game/library.js';
@@ -19,7 +23,7 @@ const GUEST_KEY = 'chess-library:guest';
 
 /** The shape main.js writes when a game ends. */
 const valid = () => ({
-  v: 1,
+  v: 2,
   id: 'g1',
   at: 1766000000000,
   mode: 'computer',
@@ -100,6 +104,7 @@ describe('account isolation', () => {
     let release;
     vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { release = resolve; })));
     const pending = syncFromServer();
+    await Promise.resolve();
     setLibraryPlayer(2);
     addEntry({ ...valid(), id: 'g2' });
     release({ ok: true, status: 200, json: async () => ({ ok: true, games: [valid()] }) });
@@ -148,7 +153,7 @@ describe('parseEntry', () => {
   });
 
   it('rejects another version and anything that is not an object', () => {
-    expect(withPatch({ v: 2 })).toBe(null);
+    expect(withPatch({ v: 3 })).toBe(null);
     expect(withPatch({ v: undefined })).toBe(null);
     for (const junk of [null, undefined, 0, 'x', [], true]) {
       expect(parseEntry(junk)).toBe(null);
@@ -216,12 +221,9 @@ describe('loadLibrary', () => {
     expect(loadLibrary()).toEqual([]);
   });
 
-  it('drops a bad row without losing the games beside it', () => {
-    store.setItem(
-      KEY,
-      JSON.stringify([valid(), { ...valid(), id: 'g2', result: 'nonsense' }, { ...valid(), id: 'g3' }]),
-    );
-    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1', 'g3']);
+  it('opens legacy v1 rows but marks that their starting position is unknown', () => {
+    store.setItem(KEY, JSON.stringify([{ ...valid(), v: 1, startFen: undefined }]));
+    expect(loadLibrary()[0]).toMatchObject({ id: 'g1', startFen: null, legacy: true });
   });
 
   it('comes back newest first, whoever wrote them in what order', () => {
@@ -273,9 +275,9 @@ describe('addEntry', () => {
     expect(list[0]).toMatchObject({ result: '1-0', sans: ['e4', 'e5', 'Qh5'] });
   });
 
-  it('stamps the format version, so what it writes reads back', () => {
+  it('stamps the current format version, so what it writes reads back', () => {
     const list = addEntry(valid());
-    expect(store.written()[0].v).toBe(1);
+    expect(store.written()[0].v).toBe(2);
     expect(loadLibrary()).toEqual(list);
   });
 
@@ -327,5 +329,129 @@ describe('clearLibrary', () => {
   it('does nothing where there is no storage', () => {
     vi.stubGlobal('localStorage', undefined);
     expect(() => clearLibrary()).not.toThrow();
+  });
+});
+
+const review = () => ({
+  sans: ['e4', 'e5', 'Qh5'],
+  fens: Array.from({ length: 4 }, () => '8/8/8/8/8/8/8/8 w - - 0 1'),
+  results: [
+    { classification: 'best', ply: 0 },
+    { classification: 'good', ply: 1 },
+    { classification: 'mistake', ply: 2 },
+  ],
+});
+
+const response = (body, status = 200) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+
+describe('lossless v2 records', () => {
+  it('keeps the starting position, nested variations, review and revision', () => {
+    const entry = addEntry({
+      ...valid(),
+      startFen: '8/8/8/8/8/8/8/8 w - - 0 1',
+      variations: [{ branchIndex: 1, moves: ['e5'], children: [{ branchIndex: 2, moves: ['Qh5'], children: [] }] }],
+      review: review(),
+    })[0];
+    expect(loadLibrary()[0]).toMatchObject({
+      startFen: entry.startFen,
+      variations: entry.variations,
+      review: entry.review,
+      revision: entry.revision,
+    });
+  });
+
+  it('rejects reviews attached to a different main line and malformed branches', () => {
+    expect(parseEntry({ ...valid(), review: { ...review(), sans: ['d4'] } })).toBe(null);
+    expect(parseEntry({ ...valid(), variations: [{ branchIndex: -1, moves: ['e5'] }] })).toBe(null);
+    expect(parseEntry({ ...valid(), review: { ...review(), fens: ['bad', ...review().fens.slice(1)] } })).not.toBe(null);
+  });
+
+  it('increases revisions when a saved game is edited', () => {
+    const first = addEntry(valid())[0];
+    const second = addEntry({ ...valid(), variations: [{ branchIndex: 1, moves: ['e5'], children: [] }] })[0];
+    expect(second.revision).toBeGreaterThan(first.revision);
+  });
+});
+
+describe('sync outbox and conflicts', () => {
+  it('keeps an unsynced game beyond the 60-game cache and retries it', async () => {
+    const latest = { ...valid(), id: 'latest', at: Date.now() + 10000 };
+    addEntry(latest);
+    const saved = loadLibrary()[0];
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response({ ok: false, code: 'network' }, 503))
+      .mockResolvedValueOnce(response({ ok: true, games: [] }))
+      .mockResolvedValueOnce(response({ ok: true, game: saved }))
+      .mockResolvedValueOnce(response({ ok: true, games: [] }));
+    vi.stubGlobal('fetch', fetch);
+    await syncFromServer();
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['latest']);
+    expect(pendingLibraryCount()).toBe(1);
+    expect(getLibrarySyncState().code).toBe('network');
+    await syncFromServer();
+    expect(JSON.parse(fetch.mock.calls.at(-2)[1].body).id).toBe('latest');
+    expect(pendingLibraryCount()).toBe(0);
+  });
+
+  it('adopts a newer server record instead of overwriting it with stale pending data', async () => {
+    const fetch = vi.fn().mockResolvedValue(response({
+      ok: false,
+      code: 'conflict',
+      game: { ...valid(), revision: Date.now() + 10000, result: '0-1' },
+    }, 409));
+    vi.stubGlobal('fetch', fetch);
+    addEntry(valid());
+    await syncFromServer();
+    expect(loadLibrary()[0].result).toBe('0-1');
+    expect(pendingLibraryCount()).toBe(0);
+    expect(getLibrarySyncState().code).toBe('conflict');
+  });
+
+  it('keeps different local content when revisions collide', async () => {
+    const local = addEntry(valid())[0];
+    const remote = { ...valid(), revision: local.revision, result: '0-1' };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response({ ok: false, code: 'conflict', game: remote }, 409))
+      .mockResolvedValueOnce(response({ ok: true, games: [remote] }));
+    vi.stubGlobal('fetch', fetch);
+    await syncFromServer();
+    expect(loadLibrary()[0].result).toBe('1-0');
+    expect(pendingLibraryCount()).toBe(1);
+    expect(getLibrarySyncState()).toEqual({ code: 'conflict', conflicts: ['g1'] });
+  });
+
+  it('does not let an old tombstone delete a newer local revision', async () => {
+    const local = addEntry(valid())[0];
+    const fetch = vi.fn().mockResolvedValue(response({
+      ok: true,
+      games: [{ v: 2, id: 'g1', deleted: true, revision: local.revision - 1 }],
+    }));
+    vi.stubGlobal('fetch', fetch);
+    await syncFromServer();
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+  });
+
+  it('keeps a failed single deletion as a tombstone until it syncs', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ ok: false, code: 'network' }, 503)));
+    addEntry(valid());
+    expect(await removeEntry('g1')).toBe(false);
+    expect(loadLibrary()).toEqual([]);
+    expect(getLibrarySyncState().code).toBe('network');
+    expect(store.getItem('chess-library:deleted:1')).toContain('g1');
+  });
+
+  it('stops pulling when a server clear fails, so old games do not reappear', async () => {
+    const fetch = vi.fn().mockResolvedValue(response({ ok: false, code: 'network' }, 503));
+    vi.stubGlobal('fetch', fetch);
+    addEntry(valid());
+    expect(await clearLibraryEverywhere()).toBe(false);
+    await syncFromServer();
+    expect(loadLibrary()).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls.every(([url]) => url.includes('chess_library_delete.php'))).toBe(true);
   });
 });

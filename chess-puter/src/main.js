@@ -337,6 +337,7 @@ let gameOrigin = START_FEN;
 function loadBoard(fen) {
   game.load(fen);
   gameOrigin = fen;
+  archiveContext = null;
   clearReview();
   clearBranches();
 }
@@ -345,6 +346,7 @@ function loadBoard(fen) {
 function resetBoard() {
   game.reset();
   gameOrigin = START_FEN;
+  archiveContext = null;
   clearReview();
   clearBranches();
 }
@@ -550,6 +552,38 @@ function trackGameEnd(end) {
  * truncated one beside it. resetTracking() starts a new row with a new game.
  */
 let archiveId = null;
+let archiveContext = null;
+
+function libraryEntryFromBoard(end, previous = null) {
+  const names = pgnNames();
+  return {
+    id: previous?.id ?? archiveId,
+    at: previous?.at ?? Date.now(),
+    mode: previous?.mode ?? mode,
+    level: previous ? previous.level : (mode === 'computer' ? level : null),
+    sans: game.history().map((m) => m.san),
+    result: end.result,
+    white: previous?.white ?? names.w,
+    black: previous?.black ?? names.b,
+    control: previous?.control ?? (clock.control ? [clock.control.initial, clock.control.increment] : null),
+    termination: end.termination,
+    startFen: fenCore(gameOrigin) === fenCore(START_FEN) ? null : gameOrigin,
+    variations: getBranches(),
+    review: reviewData,
+  };
+}
+
+function saveOpenArchive() {
+  if (!archiveContext) return;
+  const entry = libraryEntryFromBoard(currentEnd() ?? {
+    result: archiveContext.entry.result,
+    termination: archiveContext.entry.termination,
+  }, archiveContext.entry);
+  const saved = addEntry(entry).find((item) => item.id === entry.id);
+  if (!saved) return;
+  archiveContext.entry = saved;
+  void pushToServer(saved);
+}
 
 /**
  * Keep the game that just ended for the library panel (see ui/library.js),
@@ -562,30 +596,92 @@ let archiveId = null;
 function archiveFinishedGame(end) {
   // A game that ended before anyone moved never happened — the same test
   // trackGameEnd uses.
-  if (game.history().length === 0) return;
+  if (game.history().length === 0 || archiveContext) return;
 
   const names = pgnNames();
   archiveId ??= `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
-  const entry = {
-    // Enough to tell two games apart on this device; nothing reaches a server.
-    id: archiveId,
-    at: Date.now(),
-    mode,
-    level: mode === 'computer' ? level : null,
-    sans: game.history().map((m) => m.san),
-    result: end.result,
-    white: names.w,
-    black: names.b,
-    // A pair, the way persistence.js stores a clock: the object is put back by
-    // parseEntry when the row is read.
-    control: clock.control ? [clock.control.initial, clock.control.increment] : null,
-    termination: end.termination,
-  };
-  addEntry(entry);
-  // Push to server in the background; failure is silent (the game is still in
-  // localStorage, and will sync on next login).
-  pushToServer(entry);
+  const previous = loadLibrary().find((item) => item.id === archiveId) ?? null;
+  const entry = libraryEntryFromBoard(end, previous);
+  const saved = addEntry(entry).find((item) => item.id === entry.id);
+  if (saved) void pushToServer(saved);
 }
+
+function openArchive(entry, action = 'open') {
+  if (tacticsMode || reviewAnalyzing) {
+    showToast('先关闭题库或等复盘算完，再打开存档。');
+    return false;
+  }
+  if (['creating', 'hosting', 'joining', 'playing'].includes(onlineUiState)
+    || ['creating', 'joining', 'teaching', 'spectating'].includes(classUiState)) {
+    showToast('先离开在线对弈或课堂，再打开存档。');
+    return false;
+  }
+
+  let draft;
+  try {
+    draft = new Chess(entry.startFen || START_FEN);
+    for (const san of entry.sans) {
+      if (!draft.move(san)) throw new Error('invalid move');
+    }
+  } catch {
+    showToast('这份存档无法按记录的起始局面重放，已保留原记录。');
+    return false;
+  }
+
+  saveNow();
+  hasSave = false;
+  teardownForModeChange();
+  mode = 'local';
+  saveSettings();
+  loadBoard(entry.startFen || START_FEN);
+  for (const san of entry.sans) game.move(san);
+  restoreBranches(entry.variations);
+  reviewData = entry.review;
+  archiveContext = { entry };
+  archiveId = entry.id;
+  manualEnd = {
+    kind: entry.result === '1/2-1/2' || entry.result === '*' ? 'draw' : 'win',
+    title: '棋谱存档',
+    sub: `${RESULT_LABELS[entry.result] ?? entry.result} · ${entry.white} 对 ${entry.black}`,
+    result: entry.result,
+    termination: entry.termination,
+  };
+  reviewIndex = action === 'analyze' ? 0 : null;
+  myColor = 'w';
+  viewColor = 'w';
+  clock = new Clock(entry.control);
+  clockStack = [];
+  resetTracking();
+  archiveId = entry.id;
+  startTracked = true;
+  endTracked = true;
+  finishPromotion(null);
+  clearSelection();
+  boardView.setOrientation('w');
+  announcedPlies = game.history().length;
+  closeDialogs();
+  renderAll();
+
+  if (entry.legacy && !entry.startFen) {
+    showToast('旧存档没有起始局面，已按标准开局打开；若原为残局，走法可能无法对应。');
+  } else {
+    showToast(action === 'analyze' ? '已打开存档，可回看并试走支线。' : '已打开存档。');
+  }
+  if (action === 'review') {
+    if (reviewData) showReviewResults();
+    else void startReview();
+  } else if (action === 'analyze') {
+    setAnalysis(true);
+  }
+  return true;
+}
+
+const RESULT_LABELS = {
+  '1-0': '白胜',
+  '0-1': '黑胜',
+  '1/2-1/2': '和棋',
+  '*': '未分胜负',
+};
 
 function loadSettings() {
   try {
@@ -1410,6 +1506,7 @@ async function startReview() {
       sans: history.map((m) => m.san),
       fens,
     };
+    saveOpenArchive();
 
     // 显示结果
     showReviewResults();
@@ -1526,6 +1623,7 @@ function saveTacticsReturn() {
     startTracked,
     endTracked,
     archiveId,
+    archiveContext,
     announcedPlies,
   };
 }
@@ -1547,6 +1645,7 @@ function restoreTacticsReturn() {
   startTracked = saved.startTracked;
   endTracked = saved.endTracked;
   archiveId = saved.archiveId;
+  archiveContext = saved.archiveContext ?? null;
   announcedPlies = saved.announcedPlies;
   clock = new Clock(saved.clockControl);
   clockStack = saved.clockStack;
@@ -2004,7 +2103,7 @@ function paint() {
 
 /** Undo takes back from the live position, so it is off while reviewing. */
 function canUndo() {
-  if (tacticsMode || mode === 'online' || reviewing()) return false;
+  if (archiveContext || tacticsMode || mode === 'online' || reviewing()) return false;
   if (mode === 'class') {
     return classUiState === 'teaching' && classSession.isTeacher
       && !classRequestOut && classSentSan === null && game.history().length > 0;
@@ -2752,6 +2851,7 @@ function targetsFor(square) {
 
 /** The color the person at this device may pick up right now, or null. */
 function movableColorNow() {
+  if (archiveContext && !reviewing()) return null;
   // 题库里轮到谁走就谁走：题面可能执黑先行，教练也会用棋盘现摆局面。
   if (tacticsMode) return gameFinished() && !analyzing ? null : game.turn();
   // An older position is a picture of the game, not a place to play from.
@@ -2954,6 +3054,12 @@ function acceptTacticsMove(played) {
 }
 
 function attemptMove(from, to, { animate }) {
+  if (archiveContext && !reviewing()) {
+    clearSelection();
+    renderAll();
+    showToast('存档的主线不能改写；先回看一手，再试走支线。');
+    return;
+  }
   // 分析模式里回头看旧局面时，这一手是记进棋谱的变化而不是在下这盘棋（见 #107）。
   // 要赶在拿 live game 校验之前处理：显示的那个局面和棋盘现在的 turn 可能已经不
   // 是一回事。
@@ -2972,6 +3078,7 @@ function attemptMove(from, to, { animate }) {
     const ply = view?.ply ?? viewPlies();
     const changed = recordBranchMove(played.san);
     if (mode === 'class' && changed) sendClassBranch({ path, ply, san: played.san });
+    if (changed) saveOpenArchive();
     clearSelection();
     renderAll();
     announceReview();
@@ -3282,6 +3389,7 @@ function teardownForModeChange() {
   classAnnotTimer = 0;
   aiToken++;
   thinking = false;
+  archiveContext = null;
   manualEnd = null;
   reviewIndex = null;
   clearReview();
@@ -4842,9 +4950,12 @@ function downloadPgn() {
  * board, so all this needs is a way to hand a file over and a way to ask before
  * throwing the list away.
  */
+let account = null;
 const libraryPanel = mountLibrary({
   showToast,
   askConfirm,
+  onOpen: openArchive,
+  player: () => account?.player() ?? null,
   download: (name, text) =>
     savePgnFile(name, text, () => showToast('下载被浏览器拦下了 —— 换个浏览器再试。')),
 });
@@ -4882,9 +4993,10 @@ function coachWasTeacher() {
   return coachApp?.identity()?.wasTeacher ?? null;
 }
 
-const account = mountAccount({
+account = mountAccount({
   showToast,
   onSignOut: handleSignedOut,
+  onLibrarySync: () => libraryPanel.refresh(),
   // 身份一落定就问一次偏好和一次教练资格：那两行不能是上个账号留下的。
   onIdentity: () => {
     if (identityReady) {

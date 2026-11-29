@@ -346,6 +346,7 @@ describe('讲解与课堂的支线权限', () => {
     const canUndoFor = new Function(
       'isTeacher', 'requestOut', 'historyLength', 'reviewingNow',
       `const mode = 'class';
+       const archiveContext = null;
        const tacticsMode = false;
        const classUiState = 'teaching';
        const classSession = { isTeacher };
@@ -486,6 +487,7 @@ describe('课堂悔棋、支线与重放', () => {
        let classRequestOut = true;
        let classSentBranch = null;
        let classSentSan = null;
+       const archiveContext = null;
        const branchingEnabled = () => true;
        const reviewing = () => true;
        const shownPosition = () => ({ move: () => { onMoved(); return { san: 'e4' }; } });

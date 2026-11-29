@@ -7,7 +7,12 @@ import {
   importFromPgn,
   importFromFile,
   importAuto,
+  importAutoDetailed,
+  importFenDraft,
   importFenSolutionFormat,
+  importFenSolutionDetailed,
+  importLichessCsv,
+  importPgnDetailed,
 } from '../src/game/tactics.js';
 
 describe('validateProblem', () => {
@@ -301,9 +306,9 @@ describe('importFromFile', () => {
     expect(problems.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('throws on FEN format (not supported)', () => {
+  it('reads FEN files as drafts that still need a solution', () => {
     const content = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
-    expect(() => importFromFile(content, 'fen')).toThrow();
+    expect(importFromFile(content, 'fen')).toEqual([{ fen: content, source: 'fen', draft: true }]);
   });
 
   it('throws on unknown format', () => {
@@ -324,13 +329,102 @@ describe('importAuto', () => {
     expect(problems.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('throws on single FEN without solution', () => {
+  it('detects single FEN as a draft without inventing a solution', () => {
     const content = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
-    expect(() => importAuto(content)).toThrow();
+    expect(importAuto(content)).toEqual([{ fen: content, source: 'fen', draft: true }]);
   });
 
   it('throws on unrecognizable content', () => {
     expect(() => importAuto('random text')).toThrow();
+  });
+});
+
+describe('扩展导入', () => {
+  const mateFen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+
+  it('每个变体从分支前的局面开始，嵌套变体也保留自己的父前缀', () => {
+    const problems = importFromPgn('1. e4 (1... c5 2. Nf3 (2... d5 3. exd5)) e5 2. Nf3');
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toMatchObject({ fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', solution: ['e2e4', 'e7e5', 'g1f3'] });
+    expect(problems[1]).toMatchObject({ fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', solution: ['c7c5', 'g1f3'] });
+    expect(problems[2]).toMatchObject({ fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2', solution: ['d7d5', 'e4d5'] });
+  });
+
+  it('明确 SetUp 0 时忽略 FEN 标签', () => {
+    const pgn = `[FEN "${mateFen}"]\n[SetUp "0"]\n1. e4`;
+    const problems = importFromPgn(pgn);
+    expect(problems[0].fen).toBe('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+  });
+
+  it('保留 PGN 来源、链接、许可证与署名', () => {
+    const pgn = `[Event "Test"]\n[Site "https://example.org/game"]\n[License "CC0-1.0"]\n[Artist "Coach"]\n\n1. e4`;
+    expect(importFromPgn(pgn)[0]).toMatchObject({
+      source: 'pgn', sourceName: 'Test', sourceUrl: 'https://example.org/game', license: 'CC0-1.0', attribution: 'Coach',
+    });
+  });
+
+  it('坏变体单独报告，不拖垮同一局的有效主线', () => {
+    const report = importPgnDetailed('1. e4 (1... Kh8) e5');
+    expect(report.problems).toHaveLength(1);
+    expect(report.problems[0].solution).toEqual(['e2e4', 'e7e5']);
+    expect(report.errors).toHaveLength(1);
+    expect(report.errors[0]).toMatchObject({ game: 1, line: 2 });
+  });
+
+  it('fen/solution 块保留来源字段并报告坏段', () => {
+    const text = [
+      `fen: ${mateFen}\nsolution: Qxf7#\ntitle: 我的题\nsourceName: 校本题库\nsourceUrl: https://example.org\nlicense: CC-BY-4.0\nattribution: 王老师`,
+      `fen: ${mateFen}\nsolution: Qh8#`,
+    ].join('\n\n');
+    const report = importFenSolutionDetailed(text);
+    expect(report.problems).toHaveLength(1);
+    expect(report.problems[0]).toMatchObject({ title: '我的题', sourceName: '校本题库', license: 'CC-BY-4.0', attribution: '王老师' });
+    expect(report.errors[0]).toMatchObject({ block: 2 });
+    expect(importFenSolutionFormat(text)).toEqual(report.problems);
+  });
+
+  it('Lichess CSV 先应用对手首手，再保存解法与 CC0 元数据', () => {
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1';
+    const csv = [
+      'PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags',
+      'abc123,"' + start + '",e7e5 e2e4,1200,80,90,10,opening beginner,https://example.org/game,Start',
+    ].join('\n');
+    expect(importLichessCsv(csv)[0]).toMatchObject({
+      id: 'lichess-abc123',
+      fen: 'rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2',
+      solution: ['e2e4'], difficulty: 1200, source: 'lichess', license: 'CC0-1.0', sourceUrl: 'https://example.org/game',
+    });
+    expect(importAutoDetailed(csv).problems).toHaveLength(1);
+  });
+
+  it('Lichess CSV 支持带逗号和引号的主题字段', () => {
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1';
+    const csv = `PuzzleId,FEN,Moves,Themes\n1,"${start}",e7e5 e2e4,"fork, mate ""test"""`;
+    expect(importLichessCsv(csv)[0].tags).toEqual(['fork,', 'mate', '"test"']);
+  });
+
+  it('无合法吃过路兵时忽略 ep 目标格，合法吃过路兵仍参与题目身份', () => {
+    const inactiveEp = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1';
+    const noEp = inactiveEp.replace(' e3 ', ' - ');
+    expect(problemFromFen(inactiveEp, ['e7e5']).id).toBe(problemFromFen(noEp, ['e7e5']).id);
+    expect(importFenDraft(inactiveEp)).toHaveLength(1);
+
+    const activeEp = 'rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3';
+    expect(problemFromFen(activeEp, ['e5e6']).id)
+      .not.toBe(problemFromFen(activeEp.replace(' d6 ', ' - '), ['e5e6']).id);
+  });
+
+  it('自动识别多行纯 FEN，并逐行报告坏局面', () => {
+    const valid = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+    const report = importAutoDetailed(`${valid}\n8/8/8/8/8/8/8/8 w - - 0 1`);
+    expect(report.problems).toEqual([{ fen: valid, source: 'fen', draft: true }]);
+    expect(report.errors[0]).toMatchObject({ line: 2 });
+  });
+
+  it('坏 FEN 给出可定位的错误，合法残局仍是草稿', () => {
+    const report = importAutoDetailed('8/8/8/8/8/8/8/8 w - - 0 1');
+    expect(report.problems).toEqual([]);
+    expect(report.errors[0]).toMatchObject({ line: 1 });
   });
 });
 

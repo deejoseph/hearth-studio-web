@@ -712,7 +712,8 @@
 
     <dialog class="dialog library-dialog" id="library-dialog" aria-labelledby="library-title">
       <h2 class="dialog-title" id="library-title">棋谱库</h2>
-      <p class="dialog-sub" id="library-note">下完的局存在这台设备上（最多 60 局）。勾选后一次导出成一个 PGN 文件。</p>
+      <p class="dialog-sub" id="library-note">登录后跨设备同步；本机缓存最近 60 局。打开存档可回看、复盘和试走支线，勾选后可一次导出成一个 PGN 文件。</p>
+      <p class="library-sync" id="library-sync" role="status"></p>
 
       <div class="library-bar hidden" id="library-bar">
         <label class="library-all" id="library-all">
@@ -731,6 +732,7 @@
         </button>
       </div>
       <div class="dialog-buttons">
+        <button class="btn btn-ghost" id="library-sync-btn" type="button">立即同步</button>
         <button class="btn btn-ghost" id="library-clear-btn" type="button">清空</button>
         <button class="btn btn-ghost" id="library-close-btn" type="button">关闭</button>
       </div>

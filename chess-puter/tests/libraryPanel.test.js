@@ -116,6 +116,8 @@ let store;
 let toasts;
 let downloads;
 let confirmations;
+let opened;
+let currentPlayer;
 
 function mount() {
   nodes = new Map();
@@ -133,8 +135,14 @@ function mount() {
   toasts = [];
   downloads = [];
   confirmations = [];
+  opened = [];
   const panel = mountLibrary({
     showToast: (text) => toasts.push(text),
+    onOpen: (entry, action) => {
+      opened.push({ entry, action });
+      return true;
+    },
+    player: () => currentPlayer,
     askConfirm: (details, onConfirm) => {
       confirmations.push(details);
       confirmations.at(-1).run = onConfirm;
@@ -173,6 +181,22 @@ function tick(id, checked = true) {
   nodes.get('library-list').emit('change', { target: box });
 }
 
+function actionOf(id, action) {
+  const visit = (node) => {
+    if (node.dataset?.id === id && node.dataset?.action === action) return node;
+    for (const child of node.children ?? []) {
+      const found = visit(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  return rows().map(visit).find(Boolean);
+}
+
+function clickAction(id, action) {
+  nodes.get('library-list').emit('click', { target: actionOf(id, action) });
+}
+
 beforeEach(() => {
   store = fakeStore();
   vi.unstubAllGlobals();
@@ -180,6 +204,7 @@ beforeEach(() => {
   // addEntry before the panel is mounted.
   vi.stubGlobal('localStorage', store);
   setLibraryPlayer(1);
+  currentPlayer = null;
 });
 
 describe('the markup and the panel agree', () => {
@@ -307,6 +332,79 @@ describe('account changes', () => {
   });
 });
 
+describe('opening a stored game', () => {
+  it.each(['open', 'review', 'analyze'])('hands the %s action to the board and closes the panel', (action) => {
+    addEntry(game());
+    mount();
+    open();
+    clickAction('g1', action);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ action, entry: { id: 'g1' } });
+    expect(nodes.get('library-dialog').open).toBe(false);
+  });
+
+  it('keeps the panel open when the board refuses to leave an active game', () => {
+    addEntry(game());
+    mount();
+    open();
+    const panel = mountLibrary({
+      showToast: () => {},
+      askConfirm: () => {},
+      download: () => {},
+      onOpen: () => false,
+    });
+    panel.refresh();
+    clickAction('g1', 'open');
+    expect(nodes.get('library-dialog').open).toBe(true);
+  });
+});
+
+describe('single-game deletion', () => {
+  it('asks first and removes only the chosen game', async () => {
+    addEntry(game({ id: 'a' }));
+    addEntry(game({ id: 'b', at: 2000 }));
+    mount();
+    open();
+    clickAction('a', 'delete');
+    expect(confirmations).toHaveLength(1);
+    expect(confirmations[0].confirmLabel).toBe('删除');
+    expect(loadLibrary()).toHaveLength(2);
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    })));
+    confirmations[0].run();
+    await vi.waitFor(() => expect(rows().map(rowBoxId)).toEqual(['b']));
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['b']);
+  });
+});
+
+describe('sync status', () => {
+  it('explains guest storage and asks guests to sign in before syncing', () => {
+    mount();
+    open();
+    expect(nodes.get('library-sync').textContent).toContain('只保存在这台设备');
+    nodes.get('library-sync-btn').emit('click');
+    expect(toasts.at(-1)).toContain('登录后');
+  });
+
+  it('shows signed-in synchronization and refreshes after a manual sync', async () => {
+    currentPlayer = { id: 1 };
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, games: [] }),
+    })));
+    mount();
+    open();
+    expect(nodes.get('library-sync').textContent).toBe('已与服务器同步。');
+    nodes.get('library-sync-btn').emit('click');
+    await vi.waitFor(() => expect(toasts.at(-1)).toBe('棋谱库已同步。'));
+    expect(nodes.get('library-sync-btn').disabled).toBe(false);
+  });
+});
+
 describe('the export', () => {
   it('writes the ticked games as one document, oldest first', () => {
     addEntry(game({ id: 'older', at: 1000, white: 'OldestName' }));
@@ -335,6 +433,22 @@ describe('the export', () => {
     nodes.get('library-export-btn').emit('click');
     expect(downloads[0].text).toContain('[TimeControl "60+0"]');
     expect(downloads[0].text).toContain('[Termination "time forfeit"]');
+  });
+
+  it('exports a custom starting position and its variations', () => {
+    const startFen = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    addEntry(game({
+      sans: ['Nf3', 'Nc6'],
+      startFen,
+      variations: [{ branchIndex: 1, moves: ['Bc5'], children: [] }],
+    }));
+    mount();
+    open();
+    tick('g1');
+    nodes.get('library-export-btn').emit('click');
+    expect(downloads[0].text).toContain('[SetUp "1"]');
+    expect(downloads[0].text).toContain(`[FEN "${startFen}"]`);
+    expect(downloads[0].text).toContain('(2... Bc5)');
   });
 
   it('writes nothing when the button is pressed with nothing ticked', () => {

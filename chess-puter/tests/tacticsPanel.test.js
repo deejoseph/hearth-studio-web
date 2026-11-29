@@ -47,6 +47,7 @@ function fakeNode(name = '', text = '') {
       node.children.push(...kids);
     },
     focus() {},
+    setSelectionRange() {},
     remove() {
       node.removed = true;
     },
@@ -175,7 +176,7 @@ describe('公开解题与教练管理', () => {
     expect(panel.getState().problems).toHaveLength(1);
     expect(positions).toEqual([fen]);
     const result = findAll(importContainer, (node) => node.className.startsWith('tactics-import-result'))[0];
-    expect(result.textContent).toBe('成功导入 1 道题，打开练习即可开始解题。');
+    expect(result.textContent).toBe('新增 1 道 · 重复 0 道 · 坏题 0 道');
   });
 
   it('资格变化只切换管理 UI，不重置当前题目', () => {
@@ -227,6 +228,78 @@ describe('公开解题与教练管理', () => {
     }
     expect(new Set(custom.map((child) => child.textContent)))
       .toEqual(new Set(['我的题目', '请找到最佳走法。', '我的标签']));
+  });
+});
+
+describe('导入扩展界面', () => {
+  const mateFen = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4';
+
+  function importControls(container) {
+    const textarea = findAll(container, (node) => node.className === 'tactics-textarea')[0];
+    const button = findAll(container, (node) => node.textContent === '导入')[0];
+    const result = findAll(container, (node) => node.className.startsWith('tactics-import-result'))[0];
+    return { textarea, button, result };
+  }
+
+  it('纯 FEN 自动变成待补解法的题块，不直接入题', () => {
+    const { importContainer, panel } = mount({ canManage: true, problems: [] });
+    const { textarea, button, result } = importControls(importContainer);
+    textarea.value = mateFen;
+    button.emit('click');
+    expect(panel.getState().problems).toEqual([]);
+    expect(textarea.value).toBe(`fen: ${mateFen}\nsolution: `);
+    expect(result.textContent).toContain('请为每个局面补上 solution');
+
+    textarea.value = `fen: ${mateFen}\nsolution: Qxf7#`;
+    button.emit('click');
+    expect(panel.getState().problems[0].solution).toEqual(['f3f7']);
+  });
+
+  it('多行纯 FEN 保留合法残局，并指出坏行', () => {
+    const { importContainer, panel } = mount({ canManage: true, problems: [] });
+    const { textarea, button, result } = importControls(importContainer);
+    textarea.value = `${mateFen}\n8/8/8/8/8/8/8/8 w - - 0 1`;
+    button.emit('click');
+    expect(panel.getState().problems).toEqual([]);
+    expect(textarea.value).toBe(`fen: ${mateFen}\nsolution: `);
+    expect(result.textContent).toContain('第 2 行');
+  });
+
+  it('重复导入不改当前题，并分别报告重复和坏题', () => {
+    const { importContainer, panel } = mount({ canManage: true, problems: [] });
+    const { textarea, button, result } = importControls(importContainer);
+    textarea.value = `fen: ${mateFen}\nsolution: Qxf7#`;
+    button.emit('click');
+    const id = panel.getState().currentProblemId;
+    textarea.value = [
+      `fen: ${mateFen}\nsolution: Qxf7#`,
+      `fen: ${mateFen}\nsolution: Qh8#`,
+    ].join('\n\n');
+    button.emit('click');
+    expect(panel.getState()).toMatchObject({ currentProblemId: id });
+    expect(panel.getState().problems).toHaveLength(1);
+    expect(result.textContent).toContain('新增 0 道 · 重复 1 道 · 坏题 1 道');
+    expect(result.textContent).toContain('第 2 段');
+  });
+
+  it('Lichess CSV 导入后保留来源与许可证', () => {
+    const { importContainer, panel } = mount({ canManage: true, problems: [] });
+    const { textarea, button, result } = importControls(importContainer);
+    textarea.value = `PuzzleId,FEN,Moves,Rating\nThemes\n1,${START_FEN.replace(' w ', ' b ')},e7e5 e2e4,1200,opening`;
+    button.emit('click');
+    expect(panel.getState().problems[0]).toMatchObject({ id: 'lichess-1', license: 'CC0-1.0', sourceName: 'Lichess Puzzle Database' });
+    expect(result.textContent).toContain('新增 1 道');
+  });
+
+  it('已保存题单里的同题也算重复', () => {
+    const custom = { id: 'custom', fen: START_FEN, solution: ['d2d4'] };
+    saveProblemSet('旧题单', [custom]);
+    const { importContainer, panel } = mount({ canManage: true, problems: [] });
+    const { textarea, button, result } = importControls(importContainer);
+    textarea.value = `fen: ${START_FEN}\nsolution: d2d4`;
+    button.emit('click');
+    expect(panel.getState().problems).toEqual([]);
+    expect(result.textContent).toContain('重复 1 道');
   });
 });
 

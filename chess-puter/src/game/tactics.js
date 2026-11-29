@@ -19,12 +19,16 @@
 
 import { Chess, START_FEN } from '../engine/chess.js';
 
+export function problemIdentity(problem) {
+  return `${new Chess(problem.fen)._positionKey()}|${problem.solution.join(' ')}`;
+}
+
 /**
  * 题目身份跟着局面和解法走：同一道题反复导入，收藏和做题记录还能对上。
  * 只取 FEN 前四段 —— 半回合、回合数不同不算另一道题。
  */
 function problemId(fen, solution) {
-  const key = `${fen.split(' ').slice(0, 4).join(' ')}|${solution.join(' ')}`;
+  const key = problemIdentity({ fen, solution });
   let hash = 5381;
   for (let i = 0; i < key.length; i++) {
     hash = ((hash << 5) + hash + key.charCodeAt(i)) >>> 0;
@@ -85,11 +89,12 @@ export function validateProblem(problem) {
  * @returns {object} problem
  */
 export function problemFromFen(fen, solution, options = {}) {
+  const { id, ...metadata } = options;
   const problem = {
-    id: options.id || problemId(fen, solution),
+    id: id || problemId(fen, solution),
     fen,
     solution,
-    ...options,
+    ...metadata,
   };
   const check = validateProblem(problem);
   if (!check.valid) {
@@ -108,20 +113,7 @@ export function problemFromFen(fen, solution, options = {}) {
  * @returns {string[][]} 每个元素是一条走法线（UCI 或 SAN，取决于输入）
  */
 export function extractLinesFromPgn(pgn) {
-  const lines = [];
-
-  // 去掉 tag pairs [Key "Value"]
-  const withoutTags = pgn.replace(/\[[^\]]*\]/g, '').trim();
-
-  // 去掉结果标记
-  const withoutResult = withoutTags.replace(/\s*(1-0|0-1|1\/2-1\/2|\*)\s*$/, '');
-
-  // 提取变着：递归解析括号
-  const tokens = tokenizeMovetext(withoutResult);
-  const allLines = extractAllVariations(tokens);
-  lines.push(...allLines);
-
-  return lines;
+  return extractLinesWithFen(pgn).map((line) => line.moves);
 }
 
 /**
@@ -163,42 +155,53 @@ function tokenizeMovetext(text) {
   return tokens;
 }
 
-/**
- * 从 token 流里提取所有变着线。
- * @param {string[]} tokens
- * @returns {string[][]}
- */
-function extractAllVariations(tokens) {
-  const lines = [];
-  const mainLine = [];
-  const stack = [mainLine];
+function puzzleFen(chess) {
+  const parts = chess.fen().split(' ');
+  parts[3] = chess._positionKey().split(' ')[3];
+  return parts.join(' ');
+}
 
-  for (const token of tokens) {
+function extractLinesWithFen(pgn, startFen = START_FEN) {
+  const text = pgn
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\{[^}]*\}/g, '')
+    .replace(/;[^\n]*/g, '')
+    .replace(/\$[0-9!?\+\-=]+/g, '');
+  const mainLine = { moves: [], fen: startFen, chess: new Chess(startFen), order: -1 };
+  const stack = [mainLine];
+  const lines = [];
+  let variationOrder = 0;
+
+  for (const token of tokenizeMovetext(text)) {
+    const current = stack[stack.length - 1];
     if (token === '(') {
-      // 开始一个变着
-      const variation = [];
+      const fen = current.chess ? puzzleFen(current.chess) : current.fen;
+      const variation = { moves: [], fen, chess: current.chess ? new Chess(fen) : null, order: variationOrder++ };
       stack.push(variation);
     } else if (token === ')') {
-      // 结束变着
+      if (stack.length === 1) continue;
       const variation = stack.pop();
-      if (variation.length > 0) {
-        lines.push(variation);
-      }
-    } else if (/^\d+\.+$/.test(token)) {
-      // 走子编号，跳过
+      if (variation.moves.length > 0) lines.push(variation);
+    } else if (/^\d+\.+$/.test(token) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) {
       continue;
     } else {
-      // 走法
-      stack[stack.length - 1].push(token);
+      current.moves.push(token);
+      if (current.chess) {
+        const isUci = /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(token);
+        const move = isUci
+          ? current.chess.move({
+            from: token.slice(0, 2),
+            to: token.slice(2, 4),
+            promotion: token.length > 4 ? token[4] : undefined,
+          })
+          : current.chess.move(token);
+        if (!move) current.chess = null;
+      }
     }
   }
 
-  // 主变
-  if (mainLine.length > 0) {
-    lines.unshift(mainLine);
-  }
-
-  return lines;
+  if (mainLine.moves.length > 0) lines.push(mainLine);
+  return lines.sort((a, b) => a.order - b.order).map(({ moves, fen }) => ({ moves, fen }));
 }
 
 /**
@@ -239,57 +242,41 @@ export function sanToUci(fen, sans) {
  * @returns {object[]} problems
  */
 export function importFromPgn(pgn, options = {}) {
-  const problems = [];
+  return importPgnDetailed(pgn, options).problems;
+}
 
-  // 按空行分割多局
-  const games = splitPgnGames(pgn);
-
-  for (const game of games) {
+export function importPgnDetailed(pgn, options = {}) {
+  const report = { problems: [], errors: [] };
+  for (const [gameIndex, game] of splitPgnGames(pgn).entries()) {
     const tags = parsePgnTags(game);
-    const lines = extractLinesFromPgn(game);
-
-    // 每条变着线作为一道题
-    for (const line of lines) {
-      // 判断是 SAN 还是 UCI
-      const isUci = line.every(m => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(m));
-      let solution;
-      let fen;
-
-      if (tags.FEN) {
-        fen = tags.FEN;
-      } else {
-        fen = START_FEN;
-      }
-
+    const startFen = tags.SetUp === '0' ? START_FEN : tags.FEN || START_FEN;
+    let lines;
+    try {
+      lines = extractLinesWithFen(game, startFen);
+    } catch (error) {
+      report.errors.push({ game: gameIndex + 1, error: error.message });
+      continue;
+    }
+    for (const [lineIndex, line] of lines.entries()) {
       try {
-        if (isUci) {
-          solution = line;
-        } else {
-          solution = sanToUci(fen, line);
-        }
-
-        const problem = {
-          id: problemId(fen, solution),
-          fen,
-          solution,
-          difficulty: tags.Difficulty ? parseInt(tags.Difficulty, 10) : undefined,
+        const isUci = line.moves.every((move) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move));
+        const solution = isUci ? line.moves : sanToUci(line.fen, line.moves);
+        const metadata = {
+          difficulty: Number.isFinite(Number(tags.Difficulty)) ? Number(tags.Difficulty) : undefined,
           tags: parsePgnTagsToTacticsTags(tags),
           source: 'pgn',
+          sourceName: tags.Source || tags.Event || options.sourceName,
+          sourceUrl: tags.Site || options.sourceUrl,
+          license: tags.License || options.license,
+          attribution: tags.Artist || tags.Author || options.attribution,
         };
-
-        const check = validateProblem(problem);
-        if (check.valid) {
-          problems.push(problem);
-        } else {
-          console.warn(`Skipping invalid problem: ${check.error}`);
-        }
-      } catch (e) {
-        console.warn(`Failed to parse line: ${e.message}`);
+        report.problems.push(problemFromFen(line.fen, solution, metadata));
+      } catch (error) {
+        report.errors.push({ game: gameIndex + 1, line: lineIndex + 1, error: error.message });
       }
     }
   }
-
-  return problems;
+  return report;
 }
 
 /**
@@ -376,39 +363,69 @@ function parsePgnTagsToTacticsTags(pgnTags) {
  * @returns {object[]} problems
  */
 export function importFromFile(content, format = 'pgn') {
-  if (format === 'pgn') {
-    return importFromPgn(content);
-  } else if (format === 'fen') {
-    // FEN 文件：每行一个 FEN，但没有解法信息，无法构造题目
-    // 需要额外格式，暂时不支持
-    throw new Error('FEN file import requires solution information');
-  } else {
-    throw new Error(`Unknown format: ${format}`);
+  if (format === 'pgn') return importFromPgn(content);
+  if (format === 'fen') return importFenDraft(content);
+  if (format === 'csv') return importLichessCsv(content);
+  throw new Error(`Unknown format: ${format}`);
+}
+
+export function importAuto(content) {
+  return importAutoDetailed(content).problems;
+}
+
+export function importAutoDetailed(content) {
+  const trimmed = String(content).trim();
+  if (!trimmed) throw new Error('No content to import');
+  if (/(^|\n)\s*fen\s*:/i.test(trimmed)) return importFenSolutionDetailed(trimmed);
+  if (trimmed.startsWith('[') || /^\d+\./.test(trimmed)) return importPgnDetailed(trimmed);
+  if (looksLikeCsv(trimmed)) return importLichessCsvDetailed(trimmed);
+  const lines = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.every(looksLikeFen)) return importFenDraftDetailed(trimmed);
+  throw new Error('Cannot auto-detect format. Content should be PGN, FEN, fen:/solution: blocks, or Lichess CSV.');
+}
+
+function looksLikeCsv(text) {
+  const header = text.split(/\r?\n/, 1)[0].toLowerCase();
+  return header.includes(',') && header.includes('puzzleid') && header.includes('moves');
+}
+
+export function isFen(text) {
+  return looksLikeFen(text) && isFenPosition(String(text).trim());
+}
+
+function looksLikeFen(text) {
+  const parts = String(text).trim().split(/\s+/);
+  return parts.length === 6 && /^[rnbqkpRNBQKP1-8/]+$/.test(parts[0]) && ['w', 'b'].includes(parts[1]);
+}
+
+function isFenPosition(fen) {
+  try {
+    const chess = new Chess(fen);
+    const normalized = chess.fen().split(' ');
+    normalized[3] = chess._positionKey().split(' ')[3];
+    const input = fen.trim().split(/\s+/);
+    input[3] = normalized[3];
+    return input.join(' ') === normalized.join(' ');
+  } catch {
+    return false;
   }
 }
 
-/**
- * 批量导入，自动检测格式。
- *
- * @param {string} content
- * @returns {object[]} problems
- */
-export function importAuto(content) {
-  content = content.trim();
+export function importFenDraft(text) {
+  return importFenDraftDetailed(text).problems;
+}
 
-  // 检测是否是 PGN（有 tag pairs 或走子编号）
-  if (content.startsWith('[') || /^\d+\./.test(content)) {
-    return importFromPgn(content);
+export function importFenDraftDetailed(text) {
+  const fens = String(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const report = { problems: [], errors: [] };
+  for (const [index, fen] of fens.entries()) {
+    if (!isFen(fen)) {
+      report.errors.push({ line: index + 1, error: 'Invalid FEN: expected all six fields and a legal position' });
+      continue;
+    }
+    report.problems.push({ fen, source: 'fen', draft: true });
   }
-
-  // 检测是否是单个 FEN
-  if (/^[rnbqkpRNBQKP1-8\/]+\s+[wb]\s+/.test(content)) {
-    // 单个 FEN，但没有解法信息
-    throw new Error('Single FEN import requires solution information. Use problemFromFen() instead.');
-  }
-
-  // 无法识别
-  throw new Error('Cannot auto-detect format. Content should be PGN or FEN.');
+  return report;
 }
 
 /**
@@ -425,10 +442,16 @@ export function importAuto(content) {
  * @returns {object[]} problems
  */
 export function importFenSolutionFormat(text) {
-  const problems = [];
+  return importFenSolutionDetailed(text).problems;
+}
+
+export function importFenSolutionDetailed(text) {
+  const report = { problems: [], errors: [] };
   const blocks = String(text).split(/\n\s*\n/);
 
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
+    if (!block.trim()) continue;
+    const fields = {};
     let fen = null;
     let solution = null;
     let difficulty;
@@ -444,19 +467,110 @@ export function importFenSolutionFormat(text) {
         if (!isNaN(parsed) && parsed >= 100 && parsed <= 3000) {
           difficulty = parsed;
         }
+      } else if (/^(title|tags|sourceName|sourceUrl|license|attribution):/i.test(line)) {
+        const separator = line.indexOf(':');
+        fields[line.slice(0, separator).toLowerCase()] = line.slice(separator + 1).trim();
       }
     }
 
-    if (!fen || !solution || solution.length === 0) continue;
+    if (!fen || !solution || solution.length === 0) {
+      report.errors.push({ block: index + 1, error: 'Missing fen or solution' });
+      continue;
+    }
 
     try {
       const isUci = solution.every((move) => /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move));
-      const options = difficulty === undefined ? {} : { difficulty };
-      problems.push(problemFromFen(fen, isUci ? solution : sanToUci(fen, solution), options));
-    } catch (e) {
-      console.warn(`Skipping invalid problem: ${e.message}`);
+      const options = {
+        source: 'manual',
+        title: fields.title,
+        tags: fields.tags ? fields.tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean) : undefined,
+        sourceName: fields.sourcename,
+        sourceUrl: fields.sourceurl,
+        license: fields.license,
+        attribution: fields.attribution,
+      };
+      if (difficulty !== undefined) options.difficulty = difficulty;
+      report.problems.push(problemFromFen(fen, isUci ? solution : sanToUci(fen, solution), options));
+    } catch (error) {
+      report.errors.push({ block: index + 1, error: error.message });
     }
   }
 
-  return problems;
+  return report;
+}
+
+export function importLichessCsv(content) {
+  return importLichessCsvDetailed(content).problems;
+}
+
+export function importLichessCsvDetailed(content) {
+  const report = { problems: [], errors: [] };
+  const rows = parseCsvRows(content);
+  if (rows.length === 0) throw new Error('The CSV is empty');
+  const headers = rows[0].map((header) => header.trim().toLowerCase());
+  if (!['puzzleid', 'fen', 'moves'].every((name) => headers.includes(name))) {
+    throw new Error('Expected Lichess CSV headers: PuzzleId,FEN,Moves');
+  }
+  for (const [rowIndex, row] of rows.slice(1).entries()) {
+    const data = Object.fromEntries(headers.map((header, index) => [header, row[index]?.trim() || '']));
+    try {
+      const moves = data.moves.split(/\s+/).filter(Boolean);
+      if (moves.length < 2) throw new Error('Moves needs an opponent setup and at least one solution move');
+      const chess = new Chess(data.fen);
+      const setup = chess.move({
+        from: moves[0].slice(0, 2),
+        to: moves[0].slice(2, 4),
+        promotion: moves[0].length > 4 ? moves[0][4] : undefined,
+      });
+      if (!setup) throw new Error('Illegal setup move');
+      const rating = Number(data.rating);
+      report.problems.push(problemFromFen(puzzleFen(chess), moves.slice(1), {
+        id: data.puzzleid ? `lichess-${data.puzzleid}` : undefined,
+        source: 'lichess',
+        sourceName: 'Lichess Puzzle Database',
+        sourceUrl: data.gameurl || undefined,
+        sourceId: data.puzzleid || undefined,
+        license: 'CC0-1.0',
+        attribution: 'Lichess Puzzle Database',
+        difficulty: Number.isFinite(rating) && rating >= 100 && rating <= 3000 ? Math.round(rating) : undefined,
+        tags: data.themes ? data.themes.split(/\s+/).filter(Boolean) : undefined,
+      }));
+    } catch (error) {
+      report.errors.push({ row: rowIndex + 2, error: error.message });
+    }
+  }
+  return report;
+}
+
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let value = '';
+  let quoted = false;
+  const content = String(text).replace(/^\uFEFF/, '');
+  for (let index = 0; index < content.length; index++) {
+    const ch = content[index];
+    if (ch === '"') {
+      if (quoted && content[index + 1] === '"') {
+        value += '"';
+        index++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (ch === ',' && !quoted) {
+      row.push(value);
+      value = '';
+    } else if ((ch === '\n' || ch === '\r') && !quoted) {
+      if (ch === '\r' && content[index + 1] === '\n') index++;
+      row.push(value);
+      if (row.some((cell) => cell.trim())) rows.push(row);
+      row = [];
+      value = '';
+    } else {
+      value += ch;
+    }
+  }
+  row.push(value);
+  if (row.some((cell) => cell.trim())) rows.push(row);
+  return rows;
 }

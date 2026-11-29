@@ -113,6 +113,7 @@ describe('终局与历史回看隔离', () => {
       'game',
       `let tacticsMode = true;
        let reviewIndex = 0;
+       let archiveContext = null;
        let analyzing = false;
        const gameFinished = () => false;
        const reviewing = () => reviewIndex !== null;
@@ -167,6 +168,7 @@ describe('原对局快照', () => {
        let startTracked = true;
        let endTracked = false;
        let archiveId = 'g-saved';
+       let archiveContext = { entry: { id: 'g-saved' } };
        let announcedPlies = 2;
        let tacticsReturn = null;
        let tacticsViewColor = 'w';
@@ -194,7 +196,7 @@ describe('原对局快照', () => {
              fen: game.fen(), origin: gameOrigin, myColor, viewColor,
              clock: clock.snapshot(), clockStack, lowAnnounced, manualEnd, reviewIndex,
              reviewData, reviewOpen, reviewMounts,
-             startTracked, endTracked, archiveId, announcedPlies,
+             startTracked, endTracked, archiveId, archiveContext, announcedPlies,
              branches: getBranches(), activeBranch: getActiveBranch(), tacticsReturn,
            };
          },
@@ -221,6 +223,7 @@ describe('原对局快照', () => {
       startTracked: true,
       endTracked: false,
       archiveId: 'g-saved',
+      archiveContext: { entry: { id: 'g-saved' } },
       announcedPlies: 2,
       activeBranch: { path: [0], ply: 1 },
       tacticsReturn: null,

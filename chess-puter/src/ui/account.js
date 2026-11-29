@@ -33,13 +33,14 @@ const TITLES = {
  *   showToast(text: string): void,
  *   onSignOut?(): void,  // so online play can let go of a room it cannot poll any more
  *   onIdentity?(): void, // 每次"这个人是谁"变了就叫一声（登录/注册/退出/首屏问到）
+ *   onLibrarySync?(): void,
  * }} deps
  * @returns {{open(which?: 'signin'|'signup'|'account'): void}} how the rest of
  *   the board opens the panel. It deliberately does not report who is signed
  *   in: online play asks the server instead, so a click that lands before the
  *   first reply arrives cannot be talked out of the game it is entitled to.
  */
-export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () => {} }) {
+export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () => {}, onLibrarySync = () => {} }) {
   const api = makeAccountApi();
 
   const el = {
@@ -229,7 +230,11 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
   }
 
   function syncLibrary() {
-    if (player) void syncFromServer();
+    if (player) {
+      void syncFromServer().then(() => {
+        if (player) onLibrarySync();
+      });
+    }
   }
 
   /**

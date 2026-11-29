@@ -69,6 +69,13 @@ describe('interface language', () => {
       .toBe('Current: 1 problem · solved 1 · mistakes 0 · favorites 1 · rating 1000');
     expect(translateText('成功导入 1 道题，打开练习即可开始解题。'))
       .toBe('Successfully imported 1 problem. Open Practice to start solving.');
+    expect(translateText('新增 2 道 · 重复 1 道 · 坏题 0 道'))
+      .toBe('Added 2 problems · 1 duplicate · 0 invalid problems');
+    expect(translateText('已读取 1 个残局，请为每个局面补上 solution 正确走法。'))
+      .toBe('Read 1 endgame position. Add the correct solution moves for each position.');
+    expect(translateText('已读取 1 个残局，请为每个局面补上 solution 正确走法。；第 2 行：Invalid FEN: expected all six fields and a legal position'))
+      .toBe('Read 1 endgame position. Add the correct solution moves for each position.; Row 2: Invalid FEN: expected all six fields and a legal position');
+    expect(translateText('第 2 段：Missing fen')).toBe('Block 2: Missing fen');
     expect(translateText('共 1 条记录。')).toBe('Total 1 record.');
     expect(translateText('共 2 条记录。')).toBe('Total 2 records.');
     expect(translateText('10分钟。')).toBe('10 minutes.');
@@ -85,6 +92,15 @@ describe('interface language', () => {
       .toBe("The teacher starts a classroom, and students join with a 4-digit code. One-to-one classes need no hand-raising; with more than one student, students raise their hands and wait for the teacher's approval.");
     expect(translateText('本次 2 题 · 找到比原走法更好的走法'))
       .toBe('2 problems from this review · find a better move than the one played');
+    expect(translateText('已选 1 局')).toBe('1 game selected');
+    expect(translateText('已选 2 局')).toBe('2 games selected');
+    expect(translateText('有 1 条改动等待同步。')).toBe('1 pending change waiting to sync.');
+    expect(translateText('有 2 条存档版本冲突，本地改动已保留，未覆盖服务器。'))
+      .toBe('2 game version conflicts. Local changes are preserved and the server has not been overwritten.');
+    expect(translateText('同步未完成，本地改动已保留；可点“立即同步”重试。'))
+      .toBe('Sync is incomplete. Local changes are preserved. Select “Sync now” to retry.');
+    expect(translateText('这 1 局会从这台设备和服务器删掉。想留着的棋谱先导出。'))
+      .toBe('1 game will be deleted from this device and the server. Export any games you want to keep first.');
   });
 
   it('prefers the saved language, then falls back to the browser language', () => {

@@ -9,7 +9,7 @@
 import { Chess } from '../engine/chess.js';
 import { setUserText, translateText, userText } from '../i18n.js';
 import { BASIC_PROBLEMS } from '../game/basicProblems.js';
-import { importAuto, importFenSolutionFormat } from '../game/tactics.js';
+import { importAutoDetailed, importFenSolutionDetailed, problemIdentity } from '../game/tactics.js';
 import {
   toggleFavorite,
   isFavorite,
@@ -485,6 +485,8 @@ function problemRow(panel, problem, index) {
   }
 
   const meta = [];
+  if (problem.sourceName) meta.push(problem.sourceName);
+  if (problem.license) meta.push(problem.license);
   if (problem.difficulty) meta.push(`难度 ${problem.difficulty}`);
   const progress = getProgress(problem.id);
   if (progress) {
@@ -724,11 +726,11 @@ function buildImportSection(panel) {
   fileArea.className = 'tactics-file-area';
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
-  fileInput.accept = '.pgn,.txt';
+  fileInput.accept = '.pgn,.txt,.fen,.csv';
   fileInput.className = 'tactics-file-input';
   const fileLabel = document.createElement('label');
   fileLabel.className = 'tactics-file-label';
-  fileLabel.textContent = '点击选择 PGN 或 TXT 文件';
+  fileLabel.textContent = '点击选择 PGN、TXT、FEN 或 CSV 文件';
   fileLabel.appendChild(fileInput);
   fileArea.appendChild(fileLabel);
 
@@ -777,9 +779,36 @@ function buildImportSection(panel) {
 
   function runImport(text) {
     if (!panel.canManage) return;
-    const problems = parseImportText(text);
-    loadProblems(panel, problems);
-    showResult(`成功导入 ${problems.length} 道题，打开练习即可开始解题。`);
+    const report = parseImportText(text);
+    if (report.problems.some((problem) => problem.draft)) {
+      const blocks = report.problems.map((problem) => `fen: ${problem.fen}\nsolution: `).join('\n\n');
+      textarea.value = blocks;
+      switchMode('text');
+      textarea.focus();
+      const caret = textarea.value.lastIndexOf('solution: ') + 'solution: '.length;
+      textarea.setSelectionRange(caret, caret);
+      const details = report.errors.slice(0, 3).map(importErrorText).join('；');
+      const message = `已读取 ${report.problems.length} 个残局，请为每个局面补上 solution 正确走法。`
+        + (details ? `；${details}` : '');
+      showResult(message, report.errors.length > 0);
+      return;
+    }
+    const existing = storedProblemIdentities(panel);
+    const seen = new Set();
+    const problems = [];
+    let duplicates = report.problems.length;
+    for (const problem of report.problems) {
+      const identity = problemIdentity(problem);
+      if (seen.has(identity) || existing.has(identity)) continue;
+      seen.add(identity);
+      problems.push(problem);
+    }
+    duplicates -= problems.length;
+    if (problems.length > 0) loadProblems(panel, problems);
+    const details = report.errors.slice(0, 3).map(importErrorText).join('；');
+    const message = `新增 ${problems.length} 道 · 重复 ${duplicates} 道 · 坏题 ${report.errors.length} 道`
+      + (details ? `。${details}` : '');
+    showResult(message, problems.length === 0);
   }
 
   fileTab.addEventListener('click', () => switchMode('file'));
@@ -836,13 +865,30 @@ function buildImportSection(panel) {
 function parseImportText(text) {
   const trimmed = String(text).trim();
   if (!trimmed) throw new Error('还没有内容');
-  const problems = /(^|\n)\s*fen:/.test(trimmed)
-    ? importFenSolutionFormat(trimmed)
-    : importAuto(trimmed);
-  if (problems.length === 0) {
-    throw new Error('没解析出题目 —— 每段要有 fen: 和 solution:，题与题之间空一行');
+  const report = /(^|\n)\s*fen\s*:/i.test(trimmed)
+    ? importFenSolutionDetailed(trimmed)
+    : importAutoDetailed(trimmed);
+  if (report.problems.length === 0) {
+    const details = report.errors.slice(0, 3).map(importErrorText).join('；');
+    throw new Error(`没解析出题目。${details || '每段要有 fen: 和 solution:，题与题之间空一行。'}`);
   }
-  return problems;
+  return report;
+}
+
+function importErrorText(error) {
+  const location = error.block ? `第 ${error.block} 段`
+    : error.row ? `第 ${error.row} 行`
+      : error.game ? `第 ${error.game} 局${error.line ? `第 ${error.line} 条线` : ''}`
+        : error.line ? `第 ${error.line} 行` : '';
+  return `${location}：${error.error}`;
+}
+
+function storedProblemIdentities(panel) {
+  const identities = new Set(allAvailableProblems(panel).map(problemIdentity));
+  for (const name of getProblemSetNames()) {
+    for (const problem of loadProblemSet(name) || []) identities.add(problemIdentity(problem));
+  }
+  return identities;
 }
 
 function buildFormatGuide() {
@@ -864,6 +910,7 @@ function buildFormatGuide() {
     ['fen', '局面。在棋盘上摆好，点「取棋盘当前局面」会自动填进来。'],
     ['solution', '正确走法。写 SAN（Qxf7#）或 UCI（f3f7）都行，多步用空格隔开。'],
     ['difficulty', '难度 100–3000。答对答错按它给你的评级加减分；不写按 1000 算。'],
+    ['sourceName / sourceUrl / license / attribution', '可选。保存题目时会一起保留来源、链接、许可证和署名。'],
   ]) {
     const li = document.createElement('li');
     const code = document.createElement('code');
@@ -874,7 +921,7 @@ function buildFormatGuide() {
 
   const pgnNote = document.createElement('p');
   pgnNote.textContent =
-    '也可以直接粘 PGN：主线走法会当成解法；带 [FEN "..."] 就从那个局面开始，否则从开局摆起。';
+    '也可以直接粘 PGN：每条主线和变体各成一道题，变体从分支前的局面开始；带 [FEN "..."] 就从那个局面开始。纯 FEN 会打开编辑框，补上 solution 才算完成。支持 Lichess CSV（CC0），会自动保留来源和授权。';
 
   const sample = document.createElement('pre');
   sample.className = 'tactics-format-sample';

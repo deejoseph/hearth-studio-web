@@ -289,9 +289,29 @@ function chess_schema($conn) {
         control_initial INT NULL COMMENT '初始时间（毫秒）',
         control_increment INT NULL COMMENT '增量（秒）',
         termination VARCHAR(24) NOT NULL,
+        payload JSON NULL COMMENT 'v2 无损存档：起始 FEN、支线、复盘与版本',
+        revision BIGINT NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY uk_player_game (player_id, game_id),
         INDEX idx_player_finished (player_id, finished_at DESC),
+        FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    foreach (['payload' => 'JSON NULL', 'revision' => 'BIGINT NOT NULL DEFAULT 0'] as $column => $definition) {
+        $existing = $conn->query("SHOW COLUMNS FROM chess_library LIKE '$column'");
+        if ($existing instanceof mysqli_result && $existing->num_rows === 0) {
+            $conn->query("ALTER TABLE chess_library ADD COLUMN $column $definition");
+        }
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_library_tombstones (
+        player_id INT NOT NULL,
+        game_id VARCHAR(40) NOT NULL,
+        revision BIGINT NOT NULL,
+        PRIMARY KEY (player_id, game_id),
+        FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_library_state (
+        player_id INT NOT NULL PRIMARY KEY,
+        clear_revision BIGINT NOT NULL DEFAULT 0,
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $ready = true;

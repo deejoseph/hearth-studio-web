@@ -104,7 +104,22 @@ export function translateText(value) {
 }
 
 function renderPattern(source) {
-  let match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*节$/);
+  let match = source.match(/^已选\s*(\d+)\s*局$/);
+  if (match) return countLabel(match[1], 'game') + ' selected';
+
+  match = source.match(/^已导出\s*(\d+)\s*局棋谱。$/);
+  if (match) return `Exported ${countLabel(match[1], 'game score')}.`;
+
+  match = source.match(/^有\s*(\d+)\s*条存档版本冲突/);
+  if (match) return `${countLabel(match[1], 'game version conflict')}. Local changes are preserved and the server has not been overwritten.`;
+
+  match = source.match(/^有\s*(\d+)\s*条改动等待同步。$/);
+  if (match) return `${countLabel(match[1], 'pending change')} waiting to sync.`;
+
+  match = source.match(/^这\s*(\d+)\s*局会从这台设备和服务器删掉。/);
+  if (match) return `${countLabel(match[1], 'game')} will be deleted from this device and the server. Export any games you want to keep first.`;
+
+  match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*节$/);
   if (match) return `Lesson ${match[1]} / ${match[2]}`;
 
   match = source.match(/^练习\s*(\d+)\s*\/\s*(\d+)$/);
@@ -135,6 +150,22 @@ function renderPattern(source) {
 
   match = source.match(/^成功导入\s*(\d+)\s*道题，打开练习即可开始解题。$/);
   if (match) return `Successfully imported ${countLabel(match[1], 'problem')}. Open Practice to start solving.`;
+
+  match = source.match(/^新增\s*(\d+)\s*道\s*·\s*重复\s*(\d+)\s*道\s*·\s*坏题\s*(\d+)\s*道(?:。([\s\S]*))?$/);
+  if (match) {
+    return `Added ${countLabel(match[1], 'problem')} · ${countLabel(match[2], 'duplicate')} · ${countLabel(match[3], 'invalid problem')}${match[4] ? `. ${translateText(match[4])}` : ''}`;
+  }
+
+  match = source.match(/^已读取\s*(\d+)\s*个残局，请为每个局面补上\s*solution\s*正确走法。(?:；([\s\S]*))?$/);
+  if (match) {
+    return `Read ${countLabel(match[1], 'endgame position')}. Add the correct solution moves for each position.${match[2] ? `; ${translateText(match[2])}` : ''}`;
+  }
+
+  match = source.match(/^第\s*(\d+)\s*(段|行)：([\s\S]*)$/);
+  if (match) return `${match[2] === '段' ? 'Block' : 'Row'} ${match[1]}: ${translateText(match[3])}`;
+
+  match = source.match(/^第\s*(\d+)\s*局(?:第\s*(\d+)\s*条线)?：([\s\S]*)$/);
+  if (match) return `Game ${match[1]}${match[2] ? `, line ${match[2]}` : ''}: ${translateText(match[3])}`;
 
   match = source.match(/^共\s*(\d+)\s*条记录。$/);
   if (match) return `Total ${countLabel(match[1], 'record')}.`;
