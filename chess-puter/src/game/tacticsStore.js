@@ -11,6 +11,25 @@
 const STORAGE_KEY = 'chess-tactics-store';
 const DEFAULT_RATING = 1000;
 const K_FACTOR = 32; // ELO 变化系数
+let playerId = null;
+let initialized = false;
+
+function storageKey() {
+  return `${STORAGE_KEY}:${playerId ?? 'guest'}`;
+}
+
+export function setTacticsPlayer(id) {
+  const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  if (initialized && next === playerId) return;
+  initialized = true;
+  playerId = next;
+  try {
+    // 旧数据没有归属，不能安全地送给当前登录的人。
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // 存储不可用时仍以空数据运行。
+  }
+}
 
 /**
  * 加载存储数据。
@@ -18,7 +37,7 @@ const K_FACTOR = 32; // ELO 变化系数
  */
 function loadStore() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey());
     if (raw) {
       const data = JSON.parse(raw);
       // 兼容旧数据：如果没有 userRating，设置为默认值
@@ -46,7 +65,7 @@ function loadStore() {
  */
 function saveStore(data) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(storageKey(), JSON.stringify(data));
   } catch (e) {
     console.warn('Failed to save tactics store:', e);
   }
@@ -305,5 +324,5 @@ export function getRecommendedDifficultyRange(userRating) {
  * 清空所有存储数据。
  */
 export function clearAll() {
-  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(storageKey());
 }

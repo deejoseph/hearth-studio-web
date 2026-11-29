@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LEARN_TOPICS, learnTopicProgress } from '../src/game/learnContent.js';
-import { getProgress, getReadTopics, markTopicRead, recordAttempt } from '../src/game/tacticsStore.js';
+import { getProgress, getReadTopics, markTopicRead, recordAttempt, setTacticsPlayer } from '../src/game/tacticsStore.js';
 import { indexToSquare } from '../src/engine/chess.js';
 import { SETUP_QUIZ_ID, standardSetupBoard } from '../src/ui/setupQuiz.js';
 import { COORDINATE_QUIZ_ID, squareColor } from '../src/ui/coordinateQuiz.js';
@@ -77,12 +77,13 @@ function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => fa
     createTextNode: (value) => ({ textContent: String(value) }),
   });
   const data = new Map();
-  if (stored !== null) data.set('chess-tactics-store', JSON.stringify(stored));
+  if (stored !== null) data.set('chess-tactics-store:guest', JSON.stringify(stored));
   vi.stubGlobal('localStorage', {
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, String(value)),
     removeItem: (key) => data.delete(key),
   });
+  setTacticsPlayer(null);
   const body = elements['learn-dialog-body'];
   return {
     panel: mountLearnPanel({ onPractice, canAccessCoach, onCoachBlocked }), topics, body, elements,
@@ -174,6 +175,21 @@ describe('教程与平台标签', () => {
   });
 });
 
+describe('教程账号切换', () => {
+  it('换号后刷新，不沿用上个账号的阅读进度', () => {
+    const { panel, topics } = mount();
+    setTacticsPlayer(1);
+    markTopicRead('etiquette');
+    panel.refresh();
+    expect(text(topics[5])).toContain('已完成');
+
+    setTacticsPlayer(2);
+    panel.refresh();
+    expect(text(topics[5])).toContain('阅读课');
+    expect(topics[5].classList.contains('is-complete')).toBe(false);
+  });
+});
+
 describe('教程练习进度', () => {
   it('缺少进度字段的旧存档按零进度显示，阅读课单独标注', () => {
     const { topics } = mount({ stored: { favorites: [], problemSets: {} } });
@@ -256,7 +272,7 @@ describe('教程练习进度', () => {
     expect(findText(body, '本节已完成')).toBeTruthy();
     expect(findText(body, '已完成').disabled).toBe(true);
 
-    const stored = JSON.parse(localStorage.getItem('chess-tactics-store'));
+    const stored = JSON.parse(localStorage.getItem('chess-tactics-store:guest'));
     const remounted = mount({ stored });
     expect(text(remounted.topics[5])).toContain('已完成');
     remounted.panel.open('etiquette');

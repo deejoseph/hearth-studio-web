@@ -119,6 +119,11 @@ export function mountTacticsPanel(container, {
       panel.canManage = Boolean(canManage);
       syncManagement();
     },
+    refresh() {
+      panel.status = 'idle';
+      panel.currentMoveIndex = 0;
+      panel.refreshAll();
+    },
     selectLesson(ids) {
       panel.resetFilters();
       const lesson = ids.map((id) => BASIC_PROBLEMS.find((problem) => problem.id === id)).filter(Boolean);

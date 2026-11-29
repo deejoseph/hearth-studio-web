@@ -13,6 +13,7 @@
 
 import { makeAccountApi, verifyNews } from '../net/auth.js';
 import { setLibraryPlayer, syncFromServer } from '../game/library.js';
+import { setTacticsPlayer } from '../game/tacticsStore.js';
 import { setUserText, userText } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -97,6 +98,7 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
 
   function paint() {
     setLibraryPlayer(player?.id ?? null);
+    setTacticsPlayer(player?.id ?? null);
     if (player) setUserText(el.chipLabel, player.nickname);
     else {
       el.chipLabel.removeAttribute('data-i18n-skip');

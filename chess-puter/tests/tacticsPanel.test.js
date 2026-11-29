@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASIC_PROBLEMS } from '../src/game/basicProblems.js';
-import { getProgress, recordAttempt, saveProblemSet } from '../src/game/tacticsStore.js';
+import { getProgress, recordAttempt, saveProblemSet, setTacticsPlayer } from '../src/game/tacticsStore.js';
 import { mountTacticsPanel } from '../src/ui/tacticsPanel.js';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -113,6 +113,25 @@ beforeEach(() => {
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, String(value)),
     removeItem: (key) => data.delete(key),
+  });
+  setTacticsPlayer(null);
+});
+
+describe('账号切换', () => {
+  it('刷新后不显示上个账号的答题状态和题单', () => {
+    setTacticsPlayer(1);
+    recordAttempt(BASIC_PROBLEMS[0].id, false);
+    saveProblemSet('A 的题单', BASIC_PROBLEMS);
+    const { container, panel } = mount({ canManage: true });
+    expect(findAll(container, (node) => node.textContent.startsWith('当前 '))[0].textContent).toContain('错题 1');
+
+    setTacticsPlayer(2);
+    panel.refresh();
+
+    const stats = findAll(container, (node) => node.textContent.startsWith('当前 '))[0].textContent;
+    expect(stats).toContain('错题 0');
+    expect(findAll(container, (node) => node.textContent === 'A 的题单')).toHaveLength(0);
+    expect(panel.getState()).toMatchObject({ status: 'idle', currentMoveIndex: 0 });
   });
 });
 
@@ -330,7 +349,7 @@ describe('错题本', () => {
   });
 
   it('复习中再次答错会按最新错次重新排序', () => {
-    localStorage.setItem('chess-tactics-store', JSON.stringify({
+    localStorage.setItem('chess-tactics-store:guest', JSON.stringify({
       favorites: [],
       progress: {
         low: { attempts: 1, solved: false, lastAttempt: 1 },

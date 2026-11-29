@@ -8,8 +8,11 @@ import {
   getUserRating,
   isFavorite,
   loadProblemSet,
+  markTopicRead,
+  getReadTopics,
   recordAttempt,
   saveProblemSet,
+  setTacticsPlayer,
   setUserRating,
   toggleFavorite,
   updateRating,
@@ -22,6 +25,7 @@ beforeEach(() => {
     setItem: (key, value) => data.set(key, String(value)),
     removeItem: (key) => data.delete(key),
   });
+  setTacticsPlayer(null);
 });
 
 describe('公开做题进度', () => {
@@ -55,6 +59,77 @@ describe('公开做题进度', () => {
     expect(getUserRating()).toBe(100);
     setUserRating(9999);
     expect(getUserRating()).toBe(3000);
+  });
+});
+
+describe('账号隔离', () => {
+  it('收藏、错题、评级和教程进度各自留在账号桶里', () => {
+    setTacticsPlayer(1);
+    toggleFavorite('a');
+    recordAttempt('a', false);
+    setUserRating(1234);
+    markTopicRead('topic-a');
+    saveProblemSet('A 的题单', [{ id: 'a' }]);
+
+    setTacticsPlayer(2);
+    expect(getProgress('a')).toBeNull();
+    expect(isFavorite('a')).toBe(false);
+    expect(getUserRating()).toBe(1000);
+    expect(getReadTopics()).toEqual([]);
+    expect(getProblemSetNames()).toEqual([]);
+    toggleFavorite('b');
+    recordAttempt('b', true);
+    markTopicRead('topic-b');
+
+    setTacticsPlayer(1);
+    expect(getProgress('a')).toMatchObject({ attempts: 1, solved: false });
+    expect(isFavorite('a')).toBe(true);
+    expect(isFavorite('b')).toBe(false);
+    expect(getUserRating()).toBe(1234);
+    expect(getReadTopics()).toEqual(['topic-a']);
+    expect(loadProblemSet('A 的题单')).toEqual([{ id: 'a' }]);
+  });
+
+  it('未登录只看游客数据，切回账号仍保留原记录', () => {
+    setTacticsPlayer(1);
+    toggleFavorite('account');
+    setTacticsPlayer(null);
+    expect(isFavorite('account')).toBe(false);
+    toggleFavorite('guest');
+    expect(isFavorite('guest')).toBe(true);
+    setTacticsPlayer(1);
+    expect(isFavorite('account')).toBe(true);
+    expect(isFavorite('guest')).toBe(false);
+  });
+
+  it('清除旧共享数据，不把它送给任何账号', () => {
+    const shared = { favorites: ['old'], progress: {}, problemSets: {}, userRating: 2000, readTopics: ['old'] };
+    localStorage.setItem('chess-tactics-store', JSON.stringify(shared));
+    setTacticsPlayer(1);
+    expect(localStorage.getItem('chess-tactics-store')).toBe(null);
+    expect(isFavorite('old')).toBe(false);
+    expect(getUserRating()).toBe(1000);
+    expect(getReadTopics()).toEqual([]);
+  });
+
+  it('首次以游客身份打开时也清除旧共享数据', async () => {
+    vi.resetModules();
+    localStorage.setItem('chess-tactics-store', JSON.stringify({ favorites: ['old'] }));
+    const fresh = await import('../src/game/tacticsStore.js');
+    fresh.setTacticsPlayer(null);
+    expect(localStorage.getItem('chess-tactics-store')).toBe(null);
+    expect(fresh.getFavorites()).toEqual([]);
+  });
+
+  it('清空只影响当前账号', () => {
+    setTacticsPlayer(1);
+    toggleFavorite('a');
+    setTacticsPlayer(2);
+    toggleFavorite('b');
+    clearAll();
+    expect(isFavorite('b')).toBe(false);
+    setTacticsPlayer(1);
+    expect(isFavorite('a')).toBe(true);
   });
 });
 
