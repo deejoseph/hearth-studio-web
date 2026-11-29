@@ -256,6 +256,7 @@ export default function GuestbookAdmin() {
       <nav className="fh-nav">
         <div className="fh-nav-inner">
           <a href="/guestbook" className="fh-nav-link fh-nav-back">← 返回留言板</a>
+          <a href="/coach-admin" className="fh-nav-link">教练管理</a>
           <a href="/guestbook-admin" className="fh-nav-link active">管理</a>
         </div>
       </nav>

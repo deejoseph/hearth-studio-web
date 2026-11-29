@@ -538,8 +538,9 @@ svg.lucide {
 }
 
 .learn-dialog.quiz-open .learn-body {
-  max-height: none;
-  overflow: visible;
+  max-height: min(70dvh, 680px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .learn-dialog .dialog-title {
@@ -605,6 +606,26 @@ svg.lucide {
 .learn-practice {
   width: 100%;
   margin-top: 16px;
+}
+
+.learn-practice-entry + .learn-practice-entry {
+  margin-top: 16px;
+}
+
+.learn-practice-entry .learn-practice {
+  margin-top: 0;
+}
+
+.learn-practice-state {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.learn-practice-state.is-complete {
+  color: var(--good);
+  font-weight: 600;
 }
 
 .learn-mnemonic {
@@ -679,7 +700,7 @@ svg.lucide {
 .setup-quiz-board {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  width: min(100%, 480px);
+  width: min(100%, 480px, calc(100dvh - 220px));
   margin: 0 auto;
   aspect-ratio: 1;
   overflow: hidden;
@@ -823,6 +844,42 @@ svg.lucide {
   width: 100%;
 }
 
+@media (max-width: 719px) {
+  .setup-quiz {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .setup-quiz-guide {
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+
+  .setup-quiz-board {
+    grid-row: 2;
+  }
+
+  .setup-quiz-palette {
+    grid-row: 3;
+  }
+
+  .setup-quiz-tools {
+    grid-row: 4;
+    margin: 0;
+  }
+
+  .setup-quiz-status {
+    grid-row: 5;
+    margin: 0;
+  }
+
+  .setup-quiz-actions {
+    grid-row: 6;
+    margin: 0;
+  }
+}
+
 @media (min-width: 720px) {
   .setup-quiz {
     display: grid;
@@ -854,7 +911,8 @@ svg.lucide {
   .setup-quiz-board {
     grid-column: 2;
     grid-row: 2 / 5;
-    width: 100%;
+    width: min(100%, 480px, calc(100dvh - 220px));
+    justify-self: center;
   }
 
   .setup-quiz-status {
@@ -923,7 +981,8 @@ svg.lucide {
 }
 
 .tactics-dialog-board .board-frame {
-  width: 100%;
+  width: min(100%, calc(100dvh - 180px), 560px);
+  margin: 0 auto;
 }
 
 .tactics-dialog.lesson-mode .tactics-list-block,
@@ -950,9 +1009,19 @@ svg.lucide {
     gap: 14px;
   }
 
+  .tactics-dialog-board {
+    grid-row: 1;
+  }
+
   .tactics-dialog-panel {
-    max-height: none;
-    overflow: visible;
+    grid-row: 2;
+    max-height: min(38dvh, 360px);
+    overflow-y: auto;
+  }
+
+  .tactics-dialog.lesson-mode .tactics-dialog-panel {
+    max-height: min(38dvh, 360px);
+    overflow-y: auto;
   }
 }
 

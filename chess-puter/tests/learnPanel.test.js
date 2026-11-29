@@ -40,6 +40,13 @@ function fakeNode() {
     showModal() { node.open = true; },
     close() { node.open = false; },
   };
+  Object.defineProperty(node, 'className', {
+    get: () => [...classes].join(' '),
+    set: (value) => {
+      classes.clear();
+      for (const name of String(value).split(/\s+/).filter(Boolean)) classes.add(name);
+    },
+  });
   Object.defineProperty(node, 'textContent', {
     get: () => text(node),
     set: (value) => { node._text = String(value); node.children = []; },
@@ -220,7 +227,7 @@ describe('教程练习进度', () => {
     recordAttempt('basic-rules-castle', true);
     panel.refresh();
     expect(text(topics[2])).toContain('练习 1/4');
-    expect(findText(body, '本节练习 1/4')).toBeTruthy();
+    expect(findText(body, '本节 1/4 已完成')).toBeTruthy();
     expect(body.scrollTop).toBe(120);
 
     for (const id of LEARN_TOPICS.find((topic) => topic.id === 'rules').practiceIds) {
@@ -229,7 +236,7 @@ describe('教程练习进度', () => {
     panel.refresh();
     expect(text(topics[2])).toContain('已完成');
     expect(topics[2].classList.contains('is-complete')).toBe(true);
-    expect(findText(body, '本节已完成')).toBeTruthy();
+    expect(findText(body, '本节 4/4 已完成')).toBeTruthy();
     expect(findText(body, '再练一次：特殊规则')).toBeTruthy();
   });
 
@@ -269,14 +276,14 @@ describe('教程练习进度', () => {
     expect(getReadTopics()).toEqual(['etiquette']);
     expect(text(topics[5])).toContain('已完成');
     expect(topics[5].classList.contains('is-complete')).toBe(true);
-    expect(findText(body, '本节已完成')).toBeTruthy();
+    expect(findText(body, '本节阅读课')).toBeTruthy();
     expect(findText(body, '已完成').disabled).toBe(true);
 
     const stored = JSON.parse(localStorage.getItem('chess-tactics-store:guest'));
     const remounted = mount({ stored });
     expect(text(remounted.topics[5])).toContain('已完成');
     remounted.panel.open('etiquette');
-    expect(findText(remounted.body, '本节已完成')).toBeTruthy();
+    expect(findText(remounted.body, '本节阅读课')).toBeTruthy();
   });
 
   it('阅读课标记幂等，不影响练习课完成规则', () => {
@@ -313,6 +320,23 @@ describe('教程练习进度', () => {
     });
   });
 
+  it('摆好棋盘三题分别显示完成状态，不把全节完成误当成单题状态', () => {
+    const { panel, body } = mount();
+    const states = () => descendants(body)
+      .filter((node) => node.classList.contains('learn-practice-state'))
+      .map(text);
+    panel.open('setup');
+    expect(states()).toEqual(['未完成 · 0/1', '未完成 · 0/1', '未完成 · 0/1']);
+
+    for (const id of [SETUP_QUIZ_ID, COORDINATE_QUIZ_ID, ...LEARN_TOPICS[0].practiceIds]) {
+      recordAttempt(id, true);
+    }
+    panel.refresh();
+    expect(states()).toEqual(['已完成 · 1/1', '已完成 · 1/1', '已完成 · 1/1']);
+    expect(findText(body, '本节 3/3 已完成')).toBeTruthy();
+    expect(findText(body, '再练一次：摆好棋盘')).toBeTruthy();
+  });
+
   it('摆棋与认坐标测验分别写入进度，全部完成后完成本节', () => {
     const { panel, topics, body, elements } = mount();
     panel.open('setup');
@@ -320,7 +344,7 @@ describe('教程练习进度', () => {
     expect(text(body)).toContain('白方左下角 a1 是黑格');
     expect(text(body)).toContain('白后在白格，黑后在黑格');
     expect(text(body)).toContain('两个单数或两个双数是黑格');
-    expect(findText(body, '本节练习 0/3')).toBeTruthy();
+    expect(findText(body, '本节 0/3 已完成')).toBeTruthy();
 
     findText(body, '开始摆放测验：摆好棋盘').emit('click');
     expect(text(body)).toContain('已放 0 / 32 个棋子');
@@ -340,7 +364,7 @@ describe('教程练习进度', () => {
     expect(topics[0].classList.contains('is-complete')).toBe(false);
 
     findText(body, '← 返回教程').emit('click');
-    expect(findText(body, '本节练习 1/3')).toBeTruthy();
+    expect(findText(body, '本节 1/3 已完成')).toBeTruthy();
     expect(findText(body, '再测一次：摆放测验')).toBeTruthy();
     expect(elements['learn-prev-btn'].classList.contains('hidden')).toBe(false);
     expect(elements['learn-next-btn'].classList.contains('hidden')).toBe(false);
@@ -369,7 +393,7 @@ describe('教程练习进度', () => {
     panel.open('pieces');
     expect(text(body)).toContain('棋子能合法走到哪里，就能控制、威胁到哪里');
     expect(text(body)).toContain('吃过路兵');
-    expect(findText(body, '本节练习 0/7')).toBeTruthy();
+    expect(findText(body, '本节 0/7 已完成')).toBeTruthy();
 
     findText(body, '开始攻击范围测验：棋子怎么走').emit('click');
     for (let index = 0; index < PIECE_RANGE_ROUNDS.length; index += 1) {

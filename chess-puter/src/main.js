@@ -5487,8 +5487,10 @@ window.addEventListener('online', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveNow();
-  else {
+  if (document.hidden) {
+    saveNow();
+    if (account?.player()) void syncLearningProgress();
+  } else {
     if (account?.player()) void syncLearningProgress();
     if (mode === 'online' && roomGame.code) pollRoom();
   }

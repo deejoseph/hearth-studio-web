@@ -24,6 +24,23 @@ function progressLabel(progress) {
   return `练习 ${progress.solved}/${progress.total}`;
 }
 
+function practiceEntry(button, ids) {
+  const entry = document.createElement('div');
+  entry.className = 'learn-practice-entry';
+  const status = document.createElement('p');
+  status.className = 'learn-practice-state';
+  entry.append(button, status);
+  const update = () => {
+    const progress = getAllProgress();
+    const solved = ids.filter((id) => progress[id]?.solved).length;
+    const complete = solved === ids.length;
+    status.classList.toggle('is-complete', complete);
+    status.textContent = `${complete ? '已完成' : '未完成'} · ${solved}/${ids.length}`;
+  };
+  update();
+  return { entry, update };
+}
+
 export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCoachBlocked = () => {} } = {}) {
   const card = $('learn-card');
   const dialog = $('learn-dialog');
@@ -39,6 +56,7 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
   let current = 0;
   let practiceStatus = null;
   let practiceButton = null;
+  let practiceEntries = [];
   let quizButtons = new Map();
 
   const tabs = [$('learn-tab'), $('promo-tab'), $('coach-course-tab')];
@@ -108,15 +126,17 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
   function updatePractice(topic) {
     const progress = getAllProgress();
     const state = learnTopicProgress(topic, progress, getReadTopics());
-    practiceStatus.textContent = `本节${progressLabel(state)}`;
+    practiceStatus.textContent = state.total > 0 ? `本节 ${state.solved}/${state.total} 已完成` : '本节阅读课';
     practiceStatus.classList.toggle('is-complete', state.complete);
     if (practiceButton) {
-      practiceButton.textContent = `${state.complete ? '再练一次' : '练一练'}：${topic.label}`;
+      const practiceState = learnTopicProgress({ practiceIds: topic.practiceIds }, progress);
+      practiceButton.textContent = `${practiceState.complete ? '再练一次' : '练一练'}：${topic.label}`;
     }
     for (const quiz of topic.quizzes ?? []) {
       const button = quizButtons.get(quiz.id);
       if (button) button.textContent = progress[quiz.id]?.solved ? `再测一次：${quiz.label}` : `开始${quiz.label}：${topic.label}`;
     }
+    for (const update of practiceEntries) update();
   }
 
   function paint() {
@@ -167,6 +187,7 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
     }
 
     practiceButton = null;
+    practiceEntries = [];
     quizButtons = new Map();
     for (const quiz of topic.quizzes ?? []) {
       const button = document.createElement('button');
@@ -174,15 +195,19 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
       button.className = 'btn btn-primary learn-practice';
       button.dataset.quizId = quiz.id;
       button.addEventListener('click', () => openQuiz(topic, quiz));
-      el.body.appendChild(button);
       quizButtons.set(quiz.id, button);
+      const practice = practiceEntry(button, [quiz.id]);
+      practiceEntries.push(practice.update);
+      el.body.appendChild(practice.entry);
     }
     if (onPractice && topic.practiceIds?.length) {
       practiceButton = document.createElement('button');
       practiceButton.type = 'button';
       practiceButton.className = `btn ${topic.quizzes?.length ? 'btn-ghost' : 'btn-primary'} learn-practice`;
       practiceButton.addEventListener('click', () => onPractice(topic.id));
-      el.body.appendChild(practiceButton);
+      const practice = practiceEntry(practiceButton, topic.practiceIds);
+      practiceEntries.push(practice.update);
+      el.body.appendChild(practice.entry);
     }
     if (!topic.practiceIds?.length && !topic.quizzes?.length) {
       const readButton = document.createElement('button');

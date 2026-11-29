@@ -2,6 +2,7 @@ import { apiGet, apiPost } from "./client.js";
 
 const AUTH_URL = "/api/v1/guestbook_admin_auth.php";
 const APPS_URL = "/api/v1/coach_admin_apps.php";
+const USERS_URL = "/api/v1/coach_admin_users.php";
 const APP_DECIDE_URL = "/api/v1/coach_admin_decide.php";
 const COMPLAINTS_URL = "/api/v1/coach_admin_complaints.php";
 const COMPLAINT_DECIDE_URL = "/api/v1/coach_admin_complaint_decide.php";
@@ -22,6 +23,16 @@ export function logoutCoachAdmin() {
 export function getCoachApplications(status, options) {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
   return apiGet(`${APPS_URL}${query}`, options);
+}
+
+export function getCoachUsers({ role = "all", query = "", page = 1 } = {}, options) {
+  const params = new URLSearchParams({
+    role,
+    page: String(page),
+    per_page: "20",
+  });
+  if (query) params.set("q", query);
+  return apiGet(`${USERS_URL}?${params}`, options);
 }
 
 export function decideCoachApplication(playerId, decision) {

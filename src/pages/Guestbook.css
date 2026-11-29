@@ -609,6 +609,143 @@
 
 /* ── 教练审核页（/coach-admin）── */
 /* 窄屏优先：卡片本身是竖的，横向只用在筛选条和按钮行上，装不下就换行。 */
+.coa-users {
+  scroll-margin-top: 90px;
+}
+
+.coa-user-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.coa-user-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.coa-user-stat span,
+.coa-user-stat small {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.coa-user-stat strong {
+  color: var(--accent);
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.coa-user-search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.coa-user-search > div {
+  display: flex;
+  gap: 8px;
+}
+
+.coa-user-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.coa-user-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.coa-user-search .coa-btn {
+  min-height: 44px;
+}
+
+.coa-user-card {
+  min-width: 0;
+}
+
+.coa-user-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.coa-user-details {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-left: 2px solid rgba(79, 209, 197, 0.45);
+  background: rgba(79, 209, 197, 0.04);
+}
+
+.coa-user-details p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.coa-user-details strong {
+  margin-right: 10px;
+  color: var(--text-primary);
+}
+
+.coa-user-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.coa-user-pages span {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.coa-user-pages .coa-btn {
+  min-height: 44px;
+}
+
+@media (min-width: 760px) {
+  .coa-user-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .coa-user-search {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .coa-user-search label {
+    min-width: 70px;
+  }
+
+  .coa-user-search > div {
+    flex: 1;
+  }
+}
+
 .coa-filters {
   display: flex;
   flex-wrap: wrap;
@@ -653,6 +790,16 @@
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-dim);
+}
+
+.coa-summary-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .coa-card {

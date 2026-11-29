@@ -5,11 +5,53 @@ import {
   loginCoachAdmin,
   logoutCoachAdmin,
   getCoachApplications,
+  getCoachUsers,
   decideCoachApplication,
   getCoachComplaints,
   decideCoachComplaint,
   restoreCoachQualification,
 } from "../api/coachAdmin.js";
+
+const USER_FILTERS = [
+  { key: "all", label: "全部真实用户" },
+  { key: "coach", label: "教练" },
+  { key: "student", label: "课堂学员" },
+  { key: "pref", label: "找教练偏好" },
+];
+
+const USER_LEVEL_TEXT = {
+  zero: "完全零基础",
+  moves: "会走子，想下完整一盘",
+  play: "能完整下棋，想提高",
+  rated: "有等级分，打过比赛",
+};
+
+const USER_GOAL_TEXT = {
+  basics: "打基础",
+  tactics: "补战术",
+  opening: "学开局",
+  endgame: "学残局",
+  contest: "准备比赛",
+};
+
+const USER_FORMAT_TEXT = { one: "一对一", group: "小组课", review: "只批改棋谱" };
+const USER_SLOT_TEXT = {
+  wk_ev: "工作日晚间",
+  wkend_am: "周末上午",
+  wkend_pm: "周末下午",
+  wkend_ev: "周末晚上",
+};
+const USER_TIMEZONE_TEXT = {
+  "Asia/Shanghai": "中国（UTC+8）",
+  "Asia/Singapore": "新加坡 / 马来西亚（UTC+8）",
+  "Asia/Bangkok": "泰国（UTC+7）",
+  "Asia/Dubai": "中东（UTC+4）",
+  "Europe/London": "英国（UTC+0/+1）",
+  "Europe/Berlin": "欧洲中部（UTC+1/+2）",
+  "America/New_York": "北美东部",
+  "America/Los_Angeles": "北美太平洋",
+  "Australia/Sydney": "悉尼",
+};
 
 const FILTERS = [
   { key: "", label: "全部" },
@@ -359,6 +401,263 @@ function ComplaintRow({ complaint, draft, busy, queueBusy, revoked, restored, on
   );
 }
 
+function choiceText(value, labels) {
+  return String(value || "")
+    .split(",")
+    .map((key) => labels[key] || key)
+    .filter(Boolean)
+    .join("、");
+}
+
+function UserRow({ user, role }) {
+  const profile = user.profile || {};
+  const learning = user.learning || {};
+  const preference = user.coach_preference || null;
+  const activity = user.activity || {};
+  const isCoach = user.coach_status === "active" || user.coach_status === "revoked";
+  const showCoach = role === "coach" || isCoach;
+  const showStudent = role === "student" || activity.classes_attended > 0;
+  const showPreference = role === "pref" || Boolean(preference);
+  const budgetMin = preference?.budget_min_cny;
+  const budgetMax = preference?.budget_max_cny;
+  const budget = budgetMin !== null && budgetMin !== undefined && budgetMax !== null && budgetMax !== undefined
+    ? `¥${budgetMin}–¥${budgetMax}`
+    : budgetMin !== null && budgetMin !== undefined
+      ? `¥${budgetMin} 起`
+      : budgetMax !== null && budgetMax !== undefined
+        ? `最高 ¥${budgetMax}`
+        : "";
+  const coachDetails = [
+    [profile.title, ""],
+    [profile.years === null || profile.years === undefined ? "" : `${profile.years} 年教龄`, ""],
+    [profile.elo === null || profile.elo === undefined ? "" : `教练 Elo ${profile.elo}`, ""],
+    [profile.hourly_rate_cny === null || profile.hourly_rate_cny === undefined ? "" : `¥${profile.hourly_rate_cny}/小时`, ""],
+    [choiceText(profile.language, { zh: "中文", en: "英文", zh_en: "中英都行" }), "语言 "],
+    [choiceText(profile.slots, { wk_ev: "工作日晚间", wkend_am: "周末上午", wkend_pm: "周末下午", wkend_ev: "周末晚上" }), "时段 "],
+  ].filter(([value]) => value);
+
+  return (
+    <article className="coa-card coa-user-card">
+      <div className="coa-head">
+        <span className="coa-name">#{user.id} · {user.nickname || "（没有昵称）"}</span>
+        <a className="coa-mail" href={`mailto:${user.email}`}>{user.email}</a>
+        <span className="coa-date">注册 {formatDate(user.joined_at)}</span>
+      </div>
+      <div className="coa-user-badges" aria-label="用户身份">
+        {user.is_admin && <span className="coa-badge coa-badge-approved">管理员</span>}
+        {user.coach_status === "active" && <span className="coa-badge coa-badge-approved">现任教练</span>}
+        {user.coach_status === "revoked" && <span className="coa-badge coa-badge-rejected">教练资格已撤销</span>}
+        {user.coach_status === "none" && user.application_status === "pending" && (
+          <span className="coa-badge coa-badge-pending">申请待审</span>
+        )}
+        {user.coach_status === "none" && user.application_status === "rejected" && (
+          <span className="coa-badge coa-badge-rejected">申请已驳回</span>
+        )}
+        {activity.classes_attended > 0 && <span className="coa-badge">课堂学员</span>}
+        {preference && <span className="coa-badge coa-badge-approved">已填写找教练偏好</span>}
+      </div>
+      <p className="coa-meta">
+        等级分 {user.rating ?? "未设置"} · 最近活跃 {user.last_seen_at ? formatDateTime(user.last_seen_at) : "尚未活跃"}
+      </p>
+      {showCoach && (
+        <div className="coa-user-details">
+          <p><strong>教练资料</strong>{profile.tagline || "尚未填写一句话简介"}</p>
+          {coachDetails.length > 0 && <p>{coachDetails.map(([value, label]) => `${label}${value}`).join(" · ")}</p>}
+          {profile.teaching_focus && <p>授课方向：{profile.teaching_focus}</p>}
+          <p>开过 {activity.classes_taught} 个课堂 · 教过 {activity.students_taught} 名去重学员</p>
+        </div>
+      )}
+      {showStudent && (
+        <div className="coa-user-details">
+          <p><strong>学习情况</strong>参加过 {activity.classes_attended} 个课堂</p>
+          {!preference && (learning.level || learning.goals) && (
+            <p>
+              基础：{USER_LEVEL_TEXT[learning.level] || "未填写"} · 目标：{choiceText(learning.goals, USER_GOAL_TEXT) || "未填写"}
+            </p>
+          )}
+          {activity.last_class_at && <p>最近入课：{formatDateTime(activity.last_class_at)}</p>}
+        </div>
+      )}
+      {showPreference && preference && (
+        <div className="coa-user-details">
+          <p><strong>想找什么样的教练</strong>{preference.updated_at ? `更新于 ${formatDateTime(preference.updated_at)}` : ""}</p>
+          <p>基础：{USER_LEVEL_TEXT[preference.level] || "未填写"} · 目标：{choiceText(preference.goals, USER_GOAL_TEXT) || "未填写"}</p>
+          <p>上课方式：{choiceText(preference.formats, USER_FORMAT_TEXT) || "未填写"} · 授课语言：{choiceText(preference.language, { zh: "中文", en: "英文", zh_en: "中英都行" }) || "未填写"}</p>
+          {(preference.slots || preference.timezone) && (
+            <p>时间：{choiceText(preference.slots, USER_SLOT_TEXT) || "未填写"} · 时区：{USER_TIMEZONE_TEXT[preference.timezone] || preference.timezone || "未填写"}</p>
+          )}
+          {budget && <p>预算：{budget} / 60 分钟</p>}
+          <p>允许教练联系：{preference.contact_ok ? "是" : "否"}</p>
+          {preference.note && <p>自我介绍：{preference.note}</p>}
+          {preference.schedule_note && <p>详细时间说明：{preference.schedule_note}</p>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
+  const [role, setRole] = useState("all");
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const requestRef = useRef(0);
+  const abortRef = useRef(null);
+
+  const loadUsers = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const ticket = ++requestRef.current;
+    setLoading(true);
+    setError("");
+    try {
+      const reply = await getCoachUsers({ role, query: appliedQuery, page }, { signal: controller.signal });
+      if (ticket !== requestRef.current) return;
+      setData(reply);
+    } catch (err) {
+      if (ticket !== requestRef.current || err.name === "AbortError") return;
+      setData(null);
+      if (err.status === 401) onExpire("登录状态已失效，请重新登录");
+      else setError(errorText(err));
+    } finally {
+      if (ticket === requestRef.current) {
+        setLoading(false);
+        abortRef.current = null;
+      }
+    }
+  }, [role, appliedQuery, page, onExpire]);
+
+  useEffect(() => {
+    void loadUsers();
+    return () => {
+      requestRef.current += 1;
+      abortRef.current?.abort();
+    };
+  }, [loadUsers, refreshKey, externalRefreshKey]);
+
+  const counts = data?.counts || {};
+  const users = Array.isArray(data?.users) ? data.users : [];
+  const pagination = data?.pagination || { page: 1, pages: 0, total: 0 };
+  const cards = [
+    ["真实用户", counts.verified, "已确认邮箱"],
+    ["30 日活跃", counts.active_30d, "真实用户"],
+    ["现任教练", counts.coaches, "不含已撤销"],
+    ["课堂学员", counts.students, "按人去重"],
+  ];
+
+  return (
+    <section className="gb-messages coa-users" aria-labelledby="coa-users-title" aria-busy={loading}>
+      <h2 id="coa-users-title" className="gb-section-title">真实用户与学员</h2>
+      <p className="gba-hint">
+        只统计已确认邮箱的账号；教练和学员身份可以重叠。预约、偏好和待审申请不算真实课堂经历。
+      </p>
+      <div className="coa-user-stats">
+        {cards.map(([label, value, hint]) => (
+          <div className="coa-user-stat" key={label}>
+            <span>{label}</span>
+            <strong>{loading && !data ? "—" : (value ?? 0)}</strong>
+            <small>{hint}</small>
+          </div>
+        ))}
+      </div>
+      <p className="coa-summary">
+        累计注册 {counts.registered ?? 0} 个账号，其中 {counts.joined_30d ?? 0} 个是近 30 日新注册；
+        已撤销教练 {counts.revoked_coaches ?? 0} 人。
+        {" "}
+        <button
+          type="button"
+          className="coa-summary-link"
+          disabled={loading && !data}
+          onClick={() => {
+            setRole("pref");
+            setQuery("");
+            setAppliedQuery("");
+            setPage(1);
+          }}
+        >
+          查看填过找教练偏好的 {counts.with_preferences ?? 0} 人
+        </button>
+      </p>
+
+      <div className="coa-filters" role="group" aria-label="用户类型筛选">
+        {USER_FILTERS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={role === item.key ? "coa-tab coa-tab-on" : "coa-tab"}
+            aria-pressed={role === item.key}
+            disabled={loading}
+            onClick={() => { setRole(item.key); setPage(1); }}
+          >
+            {item.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="gba-logout coa-refresh"
+          disabled={loading}
+          onClick={() => setRefreshKey((value) => value + 1)}
+        >
+          刷新
+        </button>
+      </div>
+
+      <form
+        className="coa-user-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setAppliedQuery(query.trim());
+          setPage(1);
+          if (query.trim() === appliedQuery && page === 1) setRefreshKey((value) => value + 1);
+        }}
+      >
+        <label htmlFor="coa-user-query">搜索用户</label>
+        <div>
+          <input
+            id="coa-user-query"
+            type="search"
+            value={query}
+            maxLength={80}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="昵称、邮箱或用户编号"
+          />
+          <button type="submit" className="coa-btn" disabled={loading}>搜索</button>
+        </div>
+      </form>
+
+      {error && <p className="gb-error" role="alert">{error}</p>}
+      {loading ? (
+        <div className="gb-empty" role="status"><span className="gb-empty-icon" aria-hidden="true">⏳</span><p>加载用户中…</p></div>
+      ) : error && users.length === 0 ? (
+        <div className="gb-empty">
+          <span className="gb-empty-icon" aria-hidden="true">!</span>
+          <p>暂时无法读取用户。</p>
+          <button type="button" className="coa-btn coa-retry" onClick={() => setRefreshKey((value) => value + 1)}>重试</button>
+        </div>
+      ) : users.length === 0 ? (
+        <div className="gb-empty"><span className="gb-empty-icon" aria-hidden="true">📭</span><p>{appliedQuery ? "没有匹配的用户。" : "这一类还没有用户。"}</p></div>
+      ) : (
+        <div className="gb-list">
+          {users.map((user) => <UserRow key={user.id} user={user} role={role} />)}
+        </div>
+      )}
+
+      {pagination.pages > 1 && (
+        <nav className="coa-user-pages" aria-label="用户列表分页">
+          <button type="button" className="coa-btn" disabled={loading || page <= 1} onClick={() => setPage((value) => value - 1)}>上一页</button>
+          <span>第 {pagination.page} / {pagination.pages} 页 · 共 {pagination.total} 人</span>
+          <button type="button" className="coa-btn" disabled={loading || page >= pagination.pages} onClick={() => setPage((value) => value + 1)}>下一页</button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
 export default function CoachAdmin() {
   const [authState, setAuthState] = useState("loading");
   const [adminName, setAdminName] = useState("");
@@ -380,6 +679,7 @@ export default function CoachAdmin() {
   const [complaintNotice, setComplaintNotice] = useState("");
   const [complaintDrafts, setComplaintDrafts] = useState({});
   const [complaintBusyId, setComplaintBusyId] = useState(null);
+  const [usersRefreshKey, setUsersRefreshKey] = useState(0);
   const [revokedCoachIds, setRevokedCoachIds] = useState(() => new Set());
   const sessionRef = useRef(0);
   const appsRequest = useRef(0);
@@ -589,6 +889,7 @@ export default function CoachAdmin() {
       const status = data?.status || action.decision;
       const message = `${verb}了 #${app.player_id}，现在状态是 ${STATUS_TEXT[status] || status}。`;
       setNotice(message);
+      setUsersRefreshKey((value) => value + 1);
       const refreshed = await fetchApps(filter);
       if (refreshed?.ok === false) setNotice(`${message} 列表刷新失败，请点刷新重试。`);
     } catch (err) {
@@ -681,6 +982,7 @@ export default function CoachAdmin() {
           ? `已支持 #${complaint.id} 的投诉，公开回复已保存。`
           : `已驳回 #${complaint.id} 的投诉。`;
       setComplaintNotice(message);
+      if (revoked) setUsersRefreshKey((value) => value + 1);
       const refreshed = await fetchComplaints();
       if (refreshed?.ok === false && generation === sessionRef.current) {
         setComplaintNotice(`${message} 列表刷新失败，请点刷新重试。`);
@@ -744,6 +1046,7 @@ export default function CoachAdmin() {
       }));
       const message = `已恢复 ${coachName} 的课堂资格，恢复理由已记录。`;
       setComplaintNotice(message);
+      setUsersRefreshKey((value) => value + 1);
       const complaintsRefreshed = await fetchComplaints();
       if (complaintsRefreshed?.ok === false && generation === sessionRef.current) {
         setComplaintNotice(`${message} 投诉列表刷新失败，请点刷新重试。`);
@@ -789,7 +1092,7 @@ export default function CoachAdmin() {
           <span className="gb-hero-tag">COACH ADMIN</span>
           <h1>教练管理</h1>
           <p className="gb-hero-subtitle">
-            处理匿名投诉和教练申请。支持投诉时可单独决定是否撤销课堂资格；恢复必须填写理由。
+            查看真实用户、教练与课堂学员，处理匿名投诉和教练申请。恢复教练资格必须填写理由。
           </p>
         </div>
 
@@ -849,6 +1152,8 @@ export default function CoachAdmin() {
             </div>
             {notice && <p className="gb-success" role="status">{notice}</p>}
             {error && <p className="gb-error" role="alert">{error}</p>}
+
+            <UserOverview onExpire={expireSession} refreshKey={usersRefreshKey} />
 
             <section
               className="gb-messages coa-complaints"

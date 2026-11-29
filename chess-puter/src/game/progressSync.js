@@ -10,7 +10,30 @@ import { isProgressSnapshot, mergeServerProgress, PROGRESS_KINDS } from './progr
 let state = { status: 'local', code: null, conflicts: [] };
 let stateIdentity = null;
 let running = null;
+let applyingServerProgress = false;
+let autoSyncTimer = null;
+let scheduledMutation = -1;
+const AUTO_SYNC_DELAY = 800;
 const listeners = new Set();
+
+function cancelAutoSync() {
+  if (autoSyncTimer !== null) clearTimeout(autoSyncTimer);
+  autoSyncTimer = null;
+  scheduledMutation = -1;
+}
+
+function scheduleAutoSync(identity, force = false) {
+  if (typeof window === 'undefined' || typeof window.setTimeout !== 'function'
+    || identity.playerId === null || !getTacticsProgress().sync.dirty) return;
+  if (!force && scheduledMutation === identity.mutationVersion) return;
+  scheduledMutation = identity.mutationVersion;
+  if (autoSyncTimer !== null) clearTimeout(autoSyncTimer);
+  autoSyncTimer = window.setTimeout(() => {
+    autoSyncTimer = null;
+    const latest = getTacticsSyncIdentity();
+    if (latest.playerId !== null && getTacticsProgress().sync.dirty) void syncProgress();
+  }, AUTO_SYNC_DELAY);
+}
 
 function ensureStateIdentity() {
   const identity = getTacticsSyncIdentity();
@@ -80,6 +103,9 @@ async function performSync(before, fetchImpl) {
   if (!sameIdentity(before)) return getProgressSyncState();
   if ((!reply.ok && reply.code !== 'conflict') || !isProgressSnapshot(reply.progress)) {
     publish({ status: 'failed', code: reply.code ?? 'server', conflicts: [] });
+    if (getTacticsSyncIdentity().mutationVersion !== requestMutation) {
+      scheduleAutoSync(getTacticsSyncIdentity(), true);
+    }
     return getProgressSyncState();
   }
 
@@ -92,10 +118,16 @@ async function performSync(before, fetchImpl) {
   const changedDuringRequest = latestIdentity.mutationVersion !== requestMutation;
   const dirty = changedDuringRequest || conflicts.length > 0;
   merged.snapshot.sync.dirty = dirty;
-  const saved = replaceTacticsProgress(merged.snapshot, {
-    dirty,
-    identityVersion: before.identityVersion,
-  });
+  applyingServerProgress = true;
+  let saved;
+  try {
+    saved = replaceTacticsProgress(merged.snapshot, {
+      dirty,
+      identityVersion: before.identityVersion,
+    });
+  } finally {
+    applyingServerProgress = false;
+  }
   if (!saved) {
     publish({ status: 'failed', code: 'storage', conflicts });
     return getProgressSyncState();
@@ -107,16 +139,19 @@ async function performSync(before, fetchImpl) {
     code: conflicts.length > 0 ? 'conflict' : null,
     conflicts,
   });
+  if (changedDuringRequest) scheduleAutoSync(getTacticsSyncIdentity(), true);
   return getProgressSyncState();
 }
 
 export function syncProgress({ fetchImpl } = {}) {
   const before = getTacticsSyncIdentity();
   if (before.playerId === null) {
+    cancelAutoSync();
     publish({ status: 'local', conflicts: [] });
     return Promise.resolve(getProgressSyncState());
   }
   if (running?.identityVersion === before.identityVersion) return running.promise;
+  cancelAutoSync();
 
   const token = Symbol('progress-sync');
   const promise = performSync(before, fetchImpl).finally(() => {
@@ -127,16 +162,21 @@ export function syncProgress({ fetchImpl } = {}) {
 }
 
 subscribeTacticsStore(() => {
+  if (applyingServerProgress) return;
   const identity = ensureStateIdentity();
   if (identity.playerId === null) {
     publish({ status: 'local', conflicts: [] });
     return;
   }
-  if (state.status === 'syncing') return;
+  if (state.status === 'syncing') {
+    scheduleAutoSync(identity);
+    return;
+  }
   const dirty = getTacticsProgress().sync.dirty;
   publish({
     status: dirty ? (state.conflicts.length > 0 ? 'conflict' : 'pending') : 'synced',
     code: dirty && state.conflicts.length > 0 ? 'conflict' : null,
     conflicts: state.conflicts,
   });
+  scheduleAutoSync(identity);
 });
