@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addEntry, clearLibrary, loadLibrary } from '../src/game/library.js';
+import { addEntry, clearLibrary, loadLibrary, setLibraryPlayer } from '../src/game/library.js';
 import { mountLibrary } from '../src/ui/library.js';
 
 /**
@@ -23,7 +23,7 @@ const PANEL_SOURCE = readFileSync(
   'utf8',
 );
 
-const KEY = 'chess-library';
+const KEY = 'chess-library:1';
 
 /** @param {{id: string, at: number}} over */
 const game = (over = {}) => ({
@@ -133,7 +133,7 @@ function mount() {
   toasts = [];
   downloads = [];
   confirmations = [];
-  mountLibrary({
+  const panel = mountLibrary({
     showToast: (text) => toasts.push(text),
     askConfirm: (details, onConfirm) => {
       confirmations.push(details);
@@ -144,7 +144,7 @@ function mount() {
       return true;
     },
   });
-  return get;
+  return { get, panel };
 }
 
 /** Open the panel the way a player does: press the button in the move card. */
@@ -179,6 +179,7 @@ beforeEach(() => {
   // Stubbed here rather than in mount(): a test seeds storage through
   // addEntry before the panel is mounted.
   vi.stubGlobal('localStorage', store);
+  setLibraryPlayer(1);
 });
 
 describe('the markup and the panel agree', () => {
@@ -284,6 +285,23 @@ describe('the list', () => {
     const all = nodes.get('library-select-all');
     all.checked = true;
     all.emit('change'); // re-renders from storage, which is now empty
+    expect(nodes.get('library-picked').textContent).toBe('还没勾选');
+    expect(nodes.get('library-export-btn').disabled).toBe(true);
+  });
+});
+
+describe('account changes', () => {
+  it('clears the open panel and its ticks when the account changes', () => {
+    addEntry(game({ id: 'a' }));
+    const { panel } = mount();
+    open();
+    tick('a');
+    expect(nodes.get('library-picked').textContent).toBe('已选 1 局');
+
+    setLibraryPlayer(2);
+    panel.refresh();
+
+    expect(rows()).toHaveLength(0);
     expect(nodes.get('library-picked').textContent).toBe('还没勾选');
     expect(nodes.get('library-export-btn').disabled).toBe(true);
   });

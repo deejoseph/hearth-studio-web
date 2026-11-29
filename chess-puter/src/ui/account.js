@@ -12,7 +12,7 @@
  */
 
 import { makeAccountApi, verifyNews } from '../net/auth.js';
-import { syncFromServer } from '../game/library.js';
+import { setLibraryPlayer, syncFromServer } from '../game/library.js';
 import { setUserText, userText } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -96,6 +96,7 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
   }
 
   function paint() {
+    setLibraryPlayer(player?.id ?? null);
     if (player) setUserText(el.chipLabel, player.nickname);
     else {
       el.chipLabel.removeAttribute('data-i18n-skip');
@@ -218,7 +219,11 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
     }
     // Pull the server library into localStorage so the panel shows all games
     // across devices, not just the ones from this browser.
-    syncFromServer();
+    syncLibrary();
+  }
+
+  function syncLibrary() {
+    if (player) void syncFromServer();
   }
 
   /**
@@ -230,6 +235,7 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
       player = reply?.ok && reply.signed_in ? reply.player : null;
       admin = reply?.ok && reply.signed_in && reply.admin === true;
       paint();
+      syncLibrary();
     });
   }
 
@@ -291,6 +297,7 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
         player = reply.player ?? null;
         admin = reply.admin === true;
         paint();
+        syncLibrary();
         el.signupPassword.value = '';
         if (reply.mail_sent === false) {
           showError(el.verifyError, '确认邮件没能发出去。请按「重发邮件」。');

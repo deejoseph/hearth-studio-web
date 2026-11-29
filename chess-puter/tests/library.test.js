@@ -5,6 +5,8 @@ import {
   clearLibrary,
   loadLibrary,
   parseEntry,
+  setLibraryPlayer,
+  syncFromServer,
 } from '../src/game/library.js';
 
 /**
@@ -12,7 +14,8 @@ import {
  * kept, and what comes back out. The key is 'chess-library', which is a stored
  * name rather than interface text, so it is spelled out here too.
  */
-const KEY = 'chess-library';
+const KEY = 'chess-library:1';
+const GUEST_KEY = 'chess-library:guest';
 
 /** The shape main.js writes when a game ends. */
 const valid = () => ({
@@ -47,10 +50,77 @@ let store;
 beforeEach(() => {
   store = fakeStore();
   vi.stubGlobal('localStorage', store);
+  setLibraryPlayer(1);
 });
 
 afterEach(() => {
+  setLibraryPlayer(null);
   vi.unstubAllGlobals();
+});
+
+describe('account isolation', () => {
+  it('keeps each player in a separate bucket', () => {
+    addEntry(valid());
+    setLibraryPlayer(2);
+    expect(loadLibrary()).toEqual([]);
+    addEntry({ ...valid(), id: 'g2' });
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g2']);
+    setLibraryPlayer(1);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+  });
+
+  it('never shows an account library to a signed-out player', () => {
+    addEntry(valid());
+    setLibraryPlayer(null);
+    expect(loadLibrary()).toEqual([]);
+    addEntry({ ...valid(), id: 'guest' });
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['guest']);
+    setLibraryPlayer(1);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+  });
+
+  it('removes the old shared cache instead of assigning it to an account', () => {
+    store.setItem('chess-library', JSON.stringify([valid()]));
+    setLibraryPlayer(2);
+    expect(store.getItem('chess-library')).toBe(null);
+    expect(loadLibrary()).toEqual([]);
+  });
+
+  it('clears only the current account', () => {
+    addEntry(valid());
+    setLibraryPlayer(2);
+    addEntry({ ...valid(), id: 'g2' });
+    clearLibrary();
+    expect(loadLibrary()).toEqual([]);
+    setLibraryPlayer(1);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+  });
+
+  it('does not merge a late server reply into the next account', async () => {
+    let release;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { release = resolve; })));
+    const pending = syncFromServer();
+    setLibraryPlayer(2);
+    addEntry({ ...valid(), id: 'g2' });
+    release({ ok: true, status: 200, json: async () => ({ ok: true, games: [valid()] }) });
+    await pending;
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g2']);
+    setLibraryPlayer(1);
+    expect(loadLibrary()).toEqual([]);
+  });
+
+  it('syncs server games into the current account only', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, games: [valid()] }),
+    })));
+    await syncFromServer();
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+    expect(store.getItem(GUEST_KEY)).toBe(null);
+    setLibraryPlayer(null);
+    expect(loadLibrary()).toEqual([]);
+  });
 });
 
 describe('parseEntry', () => {

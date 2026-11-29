@@ -4816,7 +4816,7 @@ function downloadPgn() {
  * board, so all this needs is a way to hand a file over and a way to ask before
  * throwing the list away.
  */
-mountLibrary({
+const libraryPanel = mountLibrary({
   showToast,
   askConfirm,
   download: (name, text) =>
@@ -4859,6 +4859,7 @@ const account = mountAccount({
   onSignOut: handleSignedOut,
   // 身份一落定就问一次偏好和一次教练资格：那两行不能是上个账号留下的。
   onIdentity: () => {
+    libraryPanel.refresh();
     // 登录/注册/退出的那一下就把"请先登录"那行收掉：它说的是刚才那个身份。
     if (classGateLine) setClassError('');
     coachEnrollment?.syncGate();

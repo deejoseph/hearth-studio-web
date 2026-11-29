@@ -227,4 +227,12 @@ export function mountLibrary({ showToast, askConfirm, download }) {
       },
     );
   });
+
+  return {
+    refresh() {
+      entries = [];
+      picked.clear();
+      render();
+    },
+  };
 }

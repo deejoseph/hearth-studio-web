@@ -21,7 +21,31 @@
 import { call } from '../net/auth.js';
 
 const KEY = 'chess-library';
+const LEGACY_KEY = KEY;
 const FORMAT = 1;
+let playerId = null;
+let identityVersion = 0;
+let initialized = false;
+
+function storageKey() {
+  return `${KEY}:${playerId ?? 'guest'}`;
+}
+
+export function setLibraryPlayer(id) {
+  const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  if (initialized && next === playerId) return;
+  initialized = true;
+  playerId = next;
+  identityVersion += 1;
+  const store = storage();
+  if (!store) return;
+  try {
+    // The old shared list has no owner, so it cannot be assigned safely.
+    store.removeItem(LEGACY_KEY);
+  } catch {
+    // Nothing else to try.
+  }
+}
 
 /**
  * How many finished games are kept. index.html states this number to the
@@ -117,7 +141,7 @@ export function loadLibrary() {
   if (!store) return [];
   let data;
   try {
-    const raw = store.getItem(KEY);
+    const raw = store.getItem(storageKey());
     if (!raw) return [];
     data = JSON.parse(raw);
   } catch {
@@ -153,7 +177,7 @@ export function addEntry(entry) {
   const store = storage();
   if (!store) return next;
   try {
-    store.setItem(KEY, JSON.stringify(next.map(storedForm)));
+    store.setItem(storageKey(), JSON.stringify(next.map(storedForm)));
   } catch {
     // Full or unavailable storage: the game still happened and is still on the
     // board to export. Never worth interrupting play over.
@@ -166,7 +190,7 @@ export function clearLibrary() {
   const store = storage();
   if (!store) return;
   try {
-    store.removeItem(KEY);
+    store.removeItem(storageKey());
   } catch {
     // Nothing else to try.
   }
@@ -183,7 +207,10 @@ export function clearLibrary() {
  * call fails (offline, not logged in, etc). Never throws.
  */
 export async function syncFromServer() {
+  if (!playerId) return [];
+  const version = identityVersion;
   const reply = await call('chess_library_list.php', { method: 'GET' });
+  if (version !== identityVersion) return loadLibrary();
   if (!reply.ok || !Array.isArray(reply.games)) {
     return loadLibrary();
   }
@@ -208,7 +235,7 @@ export async function syncFromServer() {
   const store = storage();
   if (store) {
     try {
-      store.setItem(KEY, JSON.stringify(merged.map(storedForm)));
+      store.setItem(storageKey(), JSON.stringify(merged.map(storedForm)));
     } catch {
       // Storage full or unavailable: the merge is still in memory
     }
@@ -222,6 +249,7 @@ export async function syncFromServer() {
  * Returns true on success, false on failure. Never throws.
  */
 export async function pushToServer(entry) {
+  if (!playerId) return false;
   const parsed = parseEntry({ ...entry, v: FORMAT });
   if (!parsed) return false;
 
@@ -234,7 +262,7 @@ export async function pushToServer(entry) {
  * localStorage. Returns true on success, false on failure. Never throws.
  */
 export async function deleteFromServer(gameId) {
-  if (typeof gameId !== 'string' || gameId === '') return false;
+  if (!playerId || typeof gameId !== 'string' || gameId === '') return false;
 
   const reply = await call('chess_library_delete.php', { body: { id: gameId } });
   return reply.ok === true;
