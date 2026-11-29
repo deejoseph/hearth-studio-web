@@ -8,6 +8,7 @@
 
 import { Chess } from '../engine/chess.js';
 import { setUserText, translateText, userText } from '../i18n.js';
+import { getProgressSyncState, subscribeProgressSync } from '../game/progressSync.js';
 import { BASIC_PROBLEMS } from '../game/basicProblems.js';
 import { importAutoDetailed, importFenSolutionDetailed, problemIdentity } from '../game/tactics.js';
 import {
@@ -41,6 +42,15 @@ const STATUS_TEXT = {
   incorrect: '✗ 错误',
   complete: '已完成',
   'showing-solution': '查看答案',
+};
+
+const SYNC_TEXT = {
+  local: '学习进度仅保存在本机',
+  syncing: '正在同步学习进度…',
+  synced: '学习进度已同步',
+  pending: '有改动等待同步',
+  failed: '同步失败；改动仍保存在本机',
+  conflict: '同步有冲突；此设备的冲突改动已保留',
 };
 
 const FORMAT_SAMPLE = [
@@ -90,6 +100,8 @@ export function mountTacticsPanel(container, {
     refreshStore: () => {},
     refreshAll: () => {},
     resetFilters: () => {},
+    unsubscribeSync: () => {},
+    unsubscribeLanguage: () => {},
   };
   panel.refreshAll = () => {
     panel.refreshProblem();
@@ -155,6 +167,8 @@ export function mountTacticsPanel(container, {
       loadProblems(panel, problems);
     },
     destroy() {
+      panel.unsubscribeSync();
+      panel.unsubscribeLanguage();
       importSection.remove();
       container.innerHTML = '';
     },
@@ -191,6 +205,22 @@ function buildProblemSection(panel) {
   statusBadge.className = 'tactics-status';
   header.append(counter, statusBadge);
 
+  const syncLine = document.createElement('p');
+  syncLine.className = 'tactics-sync-state';
+  syncLine.setAttribute('role', 'status');
+  syncLine.setAttribute('aria-live', 'polite');
+  const paintSync = () => {
+    const status = getProgressSyncState().status;
+    syncLine.textContent = translateText(SYNC_TEXT[status]);
+    syncLine.className = `tactics-sync-state sync-${status}`;
+  };
+  panel.unsubscribeSync = subscribeProgressSync(paintSync);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('chess-language-change', paintSync);
+    panel.unsubscribeLanguage = () => window.removeEventListener('chess-language-change', paintSync);
+  }
+  paintSync();
+
   const hint = document.createElement('div');
   hint.className = 'tactics-hint';
 
@@ -224,7 +254,7 @@ function buildProblemSection(panel) {
   });
   nav.append(prevBtn, nextBtn, retryBtn, solutionBtn, randomBtn);
 
-  section.append(header, hint, feedback, nav);
+  section.append(header, syncLine, hint, feedback, nav);
 
   panel.refreshProblem = () => {
     const problem = panel.problems[panel.currentIndex];

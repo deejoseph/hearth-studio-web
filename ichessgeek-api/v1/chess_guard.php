@@ -314,6 +314,13 @@ function chess_schema($conn) {
         clear_revision BIGINT NOT NULL DEFAULT 0,
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_progress (
+        player_id INT NOT NULL PRIMARY KEY,
+        payload JSON NOT NULL,
+        revision BIGINT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $ready = true;
 }
 

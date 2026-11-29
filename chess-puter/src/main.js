@@ -92,6 +92,7 @@ import { mountCoachApp } from './ui/coachApp.js';
 import { analyzeGame, CLASSIFY_ANNOT, CLASSIFY_LABEL, markFor } from './game/review.js';
 import { mountReviewPanel, mountReviewProgress } from './ui/reviewPanel.js';
 import { saveReviewProblems } from './game/tacticsStore.js';
+import { syncProgress } from './game/progressSync.js';
 import { mountTacticsPanel } from './ui/tacticsPanel.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
@@ -1574,6 +1575,16 @@ let tacticsMode = false;
 let tacticsReturn = null;
 let tacticsViewColor = 'w';
 let learnPanel = null;
+
+function refreshLearningPanels() {
+  tacticsPanel?.refresh();
+  learnPanel?.refresh();
+}
+
+function syncLearningProgress() {
+  return syncProgress().then(() => refreshLearningPanels());
+}
+
 const tacticsBoardHome = {
   parent: document.querySelector('.board-column'),
   next: document.querySelector('.board-frame').nextSibling,
@@ -5012,8 +5023,8 @@ account = mountAccount({
       }
     }
     libraryPanel.refresh();
-    tacticsPanel?.refresh();
-    learnPanel?.refresh();
+    refreshLearningPanels();
+    void syncLearningProgress();
     // 登录/注册/退出的那一下就把"请先登录"那行收掉：它说的是刚才那个身份。
     if (classGateLine) setClassError('');
     coachEnrollment?.syncGate();
@@ -5412,9 +5423,16 @@ window.addEventListener('pagehide', () => {
 // the clock where it stands rather than at the last move. Shown again: the
 // timers were throttled while we were away, so ask what happened rather than
 // wait for the next poll to get round to it.
+window.addEventListener('online', () => {
+  if (account?.player()) void syncLearningProgress();
+});
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) saveNow();
-  else if (mode === 'online' && roomGame.code) pollRoom();
+  else {
+    if (account?.player()) void syncLearningProgress();
+    if (mode === 'online' && roomGame.code) pollRoom();
+  }
 });
 
 // Back from the back/forward cache: the room is still ours but pagehide stopped

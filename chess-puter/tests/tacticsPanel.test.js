@@ -121,6 +121,18 @@ beforeEach(() => {
 });
 
 describe('账号切换', () => {
+  it('明确区分游客本地进度与账号待同步进度', () => {
+    const { container, panel } = mount();
+    const line = findAll(container, (node) => node.className.startsWith('tactics-sync-state'))[0];
+    expect(line.textContent).toBe('学习进度仅保存在本机');
+    expect(line.attributes.get('aria-live')).toBe('polite');
+    setTacticsPlayer(1);
+    recordAttempt(BASIC_PROBLEMS[0].id, false);
+    expect(line.textContent).toBe('有改动等待同步');
+    expect(line.className).toContain('sync-pending');
+    panel.destroy();
+  });
+
   it('刷新后不显示上个账号的答题状态和题单', () => {
     setTacticsPlayer(1);
     recordAttempt(BASIC_PROBLEMS[0].id, false);

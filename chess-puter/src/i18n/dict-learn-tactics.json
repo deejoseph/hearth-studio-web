@@ -1,4 +1,10 @@
 {
+  "学习进度仅保存在本机": "Learning progress is saved only on this device",
+  "正在同步学习进度…": "Syncing learning progress…",
+  "学习进度已同步": "Learning progress synced",
+  "有改动等待同步": "Changes are waiting to sync",
+  "同步失败；改动仍保存在本机": "Sync failed; changes are still saved on this device",
+  "同步有冲突；此设备的冲突改动已保留": "Sync conflict; conflicting changes on this device have been preserved",
   "摆好棋盘": "Set up the board",
   "摆好棋盘：白方在下，右下角是白格": "Set up the board: White at the bottom, light square at the bottom right",
   "棋盘是 8×8 的方格。开始前记住三句话：白棋在下、黑棋在上；右下角是白格；白方先走。": "The board has 8×8 squares. Before you start, remember three things: White at the bottom and Black at the top; the bottom-right square is light; White moves first.",

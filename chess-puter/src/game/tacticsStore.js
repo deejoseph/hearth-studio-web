@@ -8,11 +8,32 @@
  *   - userRating: number 用户难度评级（类似 ELO）
  */
 
+import {
+  emptyProgress,
+  isProgressSnapshot,
+  markProgressDeleted,
+  markProgressRecord,
+  nextProgressRevision,
+  prepareProgress,
+} from './progressMerge.js';
+
 const STORAGE_KEY = 'chess-tactics-store';
 const DEFAULT_RATING = 1000;
-const K_FACTOR = 32; // ELO 变化系数
+const K_FACTOR = 32;
 let playerId = null;
 let initialized = false;
+let identityVersion = 0;
+let mutationVersion = 0;
+const listeners = new Set();
+
+function notifyStore() {
+  for (const listener of listeners) listener();
+}
+
+export function subscribeTacticsStore(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function storageKey() {
   return `${STORAGE_KEY}:${playerId ?? 'guest'}`;
@@ -23,54 +44,56 @@ export function setTacticsPlayer(id) {
   if (initialized && next === playerId) return;
   initialized = true;
   playerId = next;
+  identityVersion += 1;
   try {
-    // 旧数据没有归属，不能安全地送给当前登录的人。
     localStorage.removeItem(STORAGE_KEY);
   } catch {
     // 存储不可用时仍以空数据运行。
   }
 }
 
-/**
- * 加载存储数据。
- * @returns {object}
- */
 function loadStore() {
+  let data = null;
   try {
     const raw = localStorage.getItem(storageKey());
-    if (raw) {
-      const data = JSON.parse(raw);
-      // 兼容旧数据：如果没有 userRating，设置为默认值
-      if (data.userRating === undefined) {
-        data.userRating = DEFAULT_RATING;
-      }
-      if (!Array.isArray(data.readTopics)) data.readTopics = [];
-      if (!Array.isArray(data.reviewProblems)) data.reviewProblems = [];
-      return data;
-    }
-  } catch (e) {
-    console.warn('Failed to load tactics store:', e);
+    if (raw) data = JSON.parse(raw);
+  } catch (error) {
+    console.warn('Failed to load tactics store:', error);
   }
-  return {
-    favorites: [],
-    progress: {},
-    problemSets: {},
-    reviewProblems: [],
-    userRating: DEFAULT_RATING,
-    readTopics: [],
-  };
+  const prepared = prepareProgress(data);
+  if (data !== null && JSON.stringify(data) !== JSON.stringify(prepared)) writeStore(prepared);
+  return prepared;
 }
 
-/**
- * 保存存储数据。
- * @param {object} data
- */
-function saveStore(data) {
+function writeStore(data) {
   try {
     localStorage.setItem(storageKey(), JSON.stringify(data));
-  } catch (e) {
-    console.warn('Failed to save tactics store:', e);
+    return true;
+  } catch (error) {
+    console.warn('Failed to save tactics store:', error);
+    return false;
   }
+}
+
+function saveStore(data) {
+  if (playerId !== null) data.sync.dirty = true;
+  mutationVersion += 1;
+  if (writeStore(data)) notifyStore();
+}
+
+export function getTacticsProgress() {
+  return loadStore();
+}
+
+export function getTacticsSyncIdentity() {
+  return { playerId, identityVersion, mutationVersion };
+}
+
+export function replaceTacticsProgress(snapshot, { dirty = false, identityVersion: expected } = {}) {
+  if (!isProgressSnapshot(snapshot) || (expected !== undefined && expected !== identityVersion)) return false;
+  const saved = writeStore(prepareProgress(snapshot, { dirty }));
+  if (saved) notifyStore();
+  return saved;
 }
 
 /**
@@ -83,13 +106,14 @@ export function toggleFavorite(problemId) {
   const idx = store.favorites.indexOf(problemId);
   if (idx >= 0) {
     store.favorites.splice(idx, 1);
+    markProgressDeleted(store, 'favorites', problemId);
     saveStore(store);
     return false;
-  } else {
-    store.favorites.push(problemId);
-    saveStore(store);
-    return true;
   }
+  store.favorites.push(problemId);
+  markProgressRecord(store, 'favorites', problemId);
+  saveStore(store);
+  return true;
 }
 
 /**
@@ -127,6 +151,7 @@ export function recordAttempt(problemId, solved) {
   if (solved) {
     prog.solved = true;
   }
+  markProgressRecord(store, 'progress', problemId);
   saveStore(store);
 }
 
@@ -169,6 +194,7 @@ export function markTopicRead(topicId) {
   const store = loadStore();
   if (!store.readTopics.includes(topicId)) {
     store.readTopics.push(topicId);
+    markProgressRecord(store, 'readTopics', topicId);
     saveStore(store);
   }
 }
@@ -180,6 +206,7 @@ export function markTopicRead(topicId) {
 export function resetProgress(problemId) {
   const store = loadStore();
   delete store.progress[problemId];
+  markProgressDeleted(store, 'progress', problemId);
   saveStore(store);
 }
 
@@ -196,6 +223,7 @@ export function saveProblemSet(name, problems) {
     savedAt: Date.now(),
     problems,
   };
+  markProgressRecord(store, 'problemSets', name);
   saveStore(store);
 }
 
@@ -208,9 +236,10 @@ export function saveReviewProblems(problems) {
   const merged = new Map(store.reviewProblems.map((problem) => [problem.id, problem]));
   for (const problem of problems) {
     merged.set(problem.id, problem);
+    markProgressRecord(store, 'reviewProblems', problem.id);
   }
   store.reviewProblems = [...merged.values()];
-  saveStore(store);
+  if (problems.length > 0) saveStore(store);
 }
 
 /**
@@ -240,6 +269,7 @@ export function loadProblemSet(name) {
 export function deleteProblemSet(name) {
   const store = loadStore();
   delete store.problemSets[name];
+  markProgressDeleted(store, 'problemSets', name);
   saveStore(store);
 }
 
@@ -291,7 +321,8 @@ export function getUserRating() {
  */
 export function setUserRating(rating) {
   const store = loadStore();
-  store.userRating = Math.max(100, Math.min(3000, rating)); // 限制在 100-3000
+  store.userRating = Math.max(100, Math.min(3000, rating));
+  store.sync.ratingRevision = nextProgressRevision(store);
   saveStore(store);
 }
 
@@ -321,6 +352,7 @@ export function updateRating(problemDifficulty, solved) {
   const newRating = oldRating + change;
 
   store.userRating = Math.max(100, Math.min(3000, newRating));
+  store.sync.ratingRevision = nextProgressRevision(store);
   saveStore(store);
 
   return { oldRating, newRating: store.userRating, change };
@@ -343,5 +375,9 @@ export function getRecommendedDifficultyRange(userRating) {
  * 清空所有存储数据。
  */
 export function clearAll() {
-  localStorage.removeItem(storageKey());
+  const previous = loadStore();
+  const store = emptyProgress();
+  store.sync.revision = nextProgressRevision(previous);
+  store.sync.clearRevision = store.sync.revision;
+  saveStore(store);
 }

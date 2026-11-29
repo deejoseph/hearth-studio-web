@@ -4787,6 +4787,23 @@ body.review-open .review-sheet .review-panel {
   color: #f39c12;
 }
 
+.tactics-sync-state {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tactics-sync-state.sync-synced {
+  color: #27ae60;
+}
+
+.tactics-sync-state.sync-failed,
+.tactics-sync-state.sync-conflict {
+  color: var(--danger);
+}
+
 .tactics-hint {
   padding: 10px 14px;
   background: var(--bg);
