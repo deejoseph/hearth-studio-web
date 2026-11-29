@@ -75,6 +75,7 @@ describe('interface language', () => {
     expect(translateText('白方的时间快用完了 —— 还剩00:10。'))
       .toBe('White is almost out of time — 00:10 remaining.');
     expect(translateText('白方走了 e4。')).toBe('White played e4.');
+    expect(translateText('先登录再使用教练课件。')).toBe('Log in to use Coach Materials.');
   });
 
   it('prefers the saved language, then falls back to the browser language', () => {

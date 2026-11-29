@@ -4975,7 +4975,18 @@ function teacherBlocked() {
 }
 
 /** 国象自学教程：左边常驻的一张小卡，人人可看，不经过任何资格门。 */
-learnPanel = mountLearnPanel({ onPractice: openPractice, canAccessCoach: canManageTactics });
+learnPanel = mountLearnPanel({
+  onPractice: openPractice,
+  canAccessCoach: canManageTactics,
+  onCoachBlocked: () => {
+    if (!account.player()) {
+      account.open('signin');
+      showToast('先登录再使用教练课件。');
+      return;
+    }
+    coachApp?.noteBlocked();
+  },
+});
 tacticsPanel = mountTacticsPanel(els.tacticsPanelContainer, {
   problems: [],
   canManage: canManageTactics(),

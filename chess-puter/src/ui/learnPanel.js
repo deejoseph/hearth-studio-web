@@ -24,7 +24,7 @@ function progressLabel(progress) {
   return `练习 ${progress.solved}/${progress.total}`;
 }
 
-export function mountLearnPanel({ onPractice, canAccessCoach = () => false } = {}) {
+export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCoachBlocked = () => {} } = {}) {
   const card = $('learn-card');
   const dialog = $('learn-dialog');
   const el = {
@@ -44,9 +44,14 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false } = {
   const tabs = [$('learn-tab'), $('promo-tab'), $('coach-course-tab')];
   const panels = [$('learn-panel'), $('platform-promo-panel'), $('coach-course-panel')];
   let activeTab = tabs[1];
+  let coachAllowed = false;
 
   function selectTab(active) {
     if (!active || active.hidden) return false;
+    if (active === tabs[2] && !canAccessCoach()) {
+      onCoachBlocked();
+      return false;
+    }
     activeTab = active;
     for (let index = 0; index < tabs.length; index += 1) {
       const selected = tabs[index] === active;
@@ -59,21 +64,15 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false } = {
   }
 
   function syncCoachAccess(allowed) {
-    const canAccess = Boolean(allowed);
-    tabs[2].hidden = !canAccess;
-    if (!canAccess && activeTab === tabs[2]) selectTab(tabs[1]);
-    panels[2].hidden = !canAccess || activeTab !== tabs[2];
-    return canAccess;
+    coachAllowed = Boolean(allowed);
+    tabs[2].hidden = false;
+    if (!coachAllowed && activeTab === tabs[2]) selectTab(tabs[1]);
+    panels[2].hidden = !coachAllowed || activeTab !== tabs[2];
+    return coachAllowed;
   }
 
   for (let index = 0; index < tabs.length; index += 1) {
-    tabs[index].addEventListener('click', () => {
-      if (tabs[index] === tabs[2] && !canAccessCoach()) {
-        syncCoachAccess(false);
-        return;
-      }
-      selectTab(tabs[index]);
-    });
+    tabs[index].addEventListener('click', () => selectTab(tabs[index]));
     tabs[index].addEventListener('keydown', (event) => {
       const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!delta) return;
@@ -82,8 +81,7 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false } = {
       const current = visible.indexOf(tabs[index]);
       if (current < 0) return;
       const next = visible[(current + delta + visible.length) % visible.length];
-      selectTab(next);
-      next.focus();
+      if (selectTab(next)) next.focus();
     });
   }
   selectTab(tabs[1]);

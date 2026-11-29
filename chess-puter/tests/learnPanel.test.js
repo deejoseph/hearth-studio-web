@@ -58,7 +58,7 @@ function text(node) {
   return node.text ?? node._text ?? '';
 }
 
-function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => false } = {}) {
+function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => false, onCoachBlocked = () => {} } = {}) {
   const ids = [
     'learn-tab', 'promo-tab', 'coach-course-tab', 'learn-panel', 'platform-promo-panel', 'coach-course-panel',
     'learn-card', 'learn-dialog', 'learn-dialog-step', 'learn-dialog-title',
@@ -85,7 +85,7 @@ function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => fa
   });
   const body = elements['learn-dialog-body'];
   return {
-    panel: mountLearnPanel({ onPractice, canAccessCoach }), topics, body, elements,
+    panel: mountLearnPanel({ onPractice, canAccessCoach, onCoachBlocked }), topics, body, elements,
   };
 }
 
@@ -115,40 +115,44 @@ describe('教程与平台标签', () => {
     expect(promo.tabIndex).toBe(-1);
   });
 
-  it('教练课件只对教练开放，撤权后立即退回平台亮点', () => {
+  it('教练课件始终显示，未获资格时点击只提示而不进入，撤权后退回平台亮点', () => {
     const access = { allowed: false };
-    const { panel, elements } = mount({ canAccessCoach: () => access.allowed });
+    const blocked = [];
+    const { panel, elements } = mount({
+      canAccessCoach: () => access.allowed,
+      onCoachBlocked: () => blocked.push(true),
+    });
     const coach = elements['coach-course-tab'];
     const coachPanel = elements['coach-course-panel'];
     const promo = elements['promo-tab'];
 
-    expect(coach.hidden).toBe(true);
+    expect(coach.hidden).toBe(false);
     expect(coachPanel.hidden).toBe(true);
     coach.emit('click');
+    expect(blocked).toHaveLength(1);
     expect(promo.getAttribute('aria-selected')).toBe('true');
     expect(coachPanel.hidden).toBe(true);
 
     access.allowed = true;
     panel.syncCoachAccess(true);
-    expect(coach.hidden).toBe(false);
-    promo.emit('keydown', { key: 'ArrowRight', preventDefault() {} });
-    expect(coach.focused).toBe(true);
+    coach.emit('click');
     expect(coach.getAttribute('aria-selected')).toBe('true');
     expect(coachPanel.hidden).toBe(false);
 
     access.allowed = false;
     panel.syncCoachAccess(false);
-    expect(coach.hidden).toBe(true);
+    expect(coach.hidden).toBe(false);
     expect(coachPanel.hidden).toBe(true);
     expect(promo.getAttribute('aria-selected')).toBe('true');
     expect(promo.tabIndex).toBe(0);
   });
 
-  it('左右方向键循环切换标签并移动焦点', () => {
-    const { elements } = mount();
+  it('左右方向键循环切换可进入的标签并移动焦点', () => {
+    let prevented = false;
+    let blocked = 0;
+    const { elements } = mount({ onCoachBlocked: () => { blocked += 1; } });
     const learn = elements['learn-tab'];
     const promo = elements['promo-tab'];
-    let prevented = false;
     promo.emit('keydown', {
       key: 'ArrowLeft',
       preventDefault() { prevented = true; },
@@ -161,6 +165,10 @@ describe('教程与平台标签', () => {
       key: 'ArrowLeft',
       preventDefault() {},
     });
+    expect(blocked).toBe(1);
+    expect(learn.getAttribute('aria-selected')).toBe('true');
+
+    learn.emit('keydown', { key: 'ArrowRight', preventDefault() {} });
     expect(promo.focused).toBe(true);
     expect(elements['platform-promo-panel'].hidden).toBe(false);
   });
