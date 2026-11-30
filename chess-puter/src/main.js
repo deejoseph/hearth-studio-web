@@ -64,7 +64,12 @@ import {
   variationLabels,
 } from './game/position.js';
 import { RoomGame, normalizeCode, POLL_MS, ROOM_MAX_TIME_MS } from './net/room.js';
-import { ClassSession, normalizeClassCode, CLASS_POLL_MS } from './net/classroom.js';
+import {
+  ClassSession,
+  classBranchLabel,
+  normalizeClassCode,
+  CLASS_POLL_MS,
+} from './net/classroom.js';
 import { problemText } from './net/auth.js';
 import { coursewareProblem, getCourseware, parseCoursewareLink } from './net/courseware.js';
 import { mountAccount } from './ui/account.js';
@@ -110,6 +115,7 @@ import {
   appendToBranch,
   branchAt,
   clearBranches,
+  creditBranch,
   existingMoveAt,
   findBranch,
   getActiveBranch,
@@ -118,6 +124,7 @@ import {
   isViewingBranch,
   navigateActiveBranch,
   pruneBranches,
+  promoteBranch,
   restoreBranches,
   setActiveBranch,
 } from './game/variations.js';
@@ -222,6 +229,7 @@ const els = {
   reviewResultPanel: $('review-result-panel'),
   reviewPanelContainer: $('review-panel-container'),
   pgnSheet: $('pgn-sheet'),
+  pgnNote: $('pgn-note'),
   pgnBody: $('pgn-body'),
   tacticsBtn: $('tactics-btn'),
   tacticsDialog: $('tactics-dialog'),
@@ -279,6 +287,8 @@ const els = {
   classJoinBtn: $('class-join-btn'),
   classCodeDisplay: $('class-code-display'),
   classModeNote: $('class-mode-note'),
+  classAskBtn: $('class-ask-btn'),
+  classAskLabel: $('class-ask-label'),
   classStudents: $('class-students'),
   classLeaveBtn: $('class-leave-btn'),
   classStudentStatus: $('class-student-status'),
@@ -423,6 +433,21 @@ let classTimer = 0;
 let classAppliedSeq = 0; // last classroom event drawn on the board
 let classSentSan = null; // our move, on its way to the server
 let classSentBranch = null; // branch event already drawn while its request is in flight
+/**
+ * 课堂提问那三件事都不改主线，所以它们在界面上只是"支线树 + 眼位"：
+ * `classAskLive` 是老师此刻问的那一步，`classAdopted` 是采纳上主线的署名，
+ * `classSentAnswer` 是自己交上去、还等服务端记回来的那一条。
+ * 前两个每收一次快照从事件表里重读（见 syncClassNarration）。
+ */
+let classAskLive = null; // {ply, fen}
+let classAdopted = new Map(); // ply -> {san, label}
+/**
+ * 采纳台账：ply -> {moves, label, owner}，记的是"这个位置上上一次被采纳的是谁的哪条线"。
+ * 服务端重放事件流时同一本（chess_class_branch_promote 的 $adopted），两边逐事件同序，
+ * 所以被顶回支线的那一截能带走上一个名字。跟着 rebuildClass 整盘重放重建。
+ */
+let classAdoptLedger = new Map();
+let classSentAnswer = null;
 let classEndShown = false;
 let classSentAt = 0; // when it went, so a lost request cannot lock the board
 let classYourHand = 'none'; // what this seat was told last, to notice a change
@@ -2385,6 +2410,16 @@ function renderMoves(plies) {
         `${colorName(move.color)}的第 ${row.number} 手，${move.san}` +
           (mark ? `，${CLASSIFY_LABEL[verdict.classification]}` : ''),
       );
+      // 采纳上主线的答案，名字就写在这一手旁边：一盘棋里有好几个这样的点，也就有好
+      // 几个孩子上棋谱的机会（见 chess_class_branch_promote）。
+      const credit = classAdopted.get(j);
+      if (credit?.label && credit.san === move.san) {
+        const name = document.createElement('span');
+        name.className = 'ply-name';
+        name.textContent = credit.label;
+        ply.appendChild(name);
+        ply.setAttribute('aria-label', `${ply.getAttribute('aria-label')}，正解：${credit.label}`);
+      }
       if (j + 1 === plies) {
         ply.classList.add('current');
         ply.setAttribute('aria-current', 'true');
@@ -2417,6 +2452,9 @@ function renderMoves(plies) {
  * 只在分析开着时出现：支线是分析里记下的变化，关了分析就是下棋，棋盘下面留走法。
  */
 function renderNotation(plies) {
+  els.pgnNote.textContent = mode === 'class'
+    ? '括号里是课堂上的岔路：学生答的那条先收成一个名字，点名字展开看走法；采纳的那一条换成正解。'
+    : '括号里是当时另走过的一条线，点一下就能跳过去。';
   const branches = branchingEnabled() ? getBranches() : [];
   els.pgnSheet.classList.toggle('hidden', branches.length === 0);
   if (branches.length === 0) {
@@ -2474,7 +2512,21 @@ function notationBranch(node, prefix, view) {
   const span = document.createElement('span');
   span.className = 'pgn-var';
   if (view && samePath(view.path, node.path)) span.classList.add('active');
+  // 学生答的那条线默认收起，只留一个名字 —— 走法区那份棋谱不能挤爆，而答案有几条
+  // 就得有几条藏得住。棋盘上同一时刻只能看着一条线，所以"正看着它"就是它唯一的
+  // 展开状态：点名字展开，再点（或回主线）收起。导出的 PGN 里走法照旧全在。
+  if (node.label && !pathOpens(view?.path ?? [], node.path)) {
+    span.classList.add('collapsed');
+    span.append('( ');
+    nameMarks(node, span);
+    span.append(' )');
+    return span;
+  }
   span.append('(');
+  if (node.label) {
+    span.append(' ');
+    nameMarks(node, span);
+  }
   const byIndex = new Map();
   for (const child of node.children ?? []) {
     if (!byIndex.has(child.branchIndex)) byIndex.set(child.branchIndex, []);
@@ -2500,6 +2552,51 @@ function notationBranch(node, prefix, view) {
   });
   span.append(' )');
   return span;
+}
+
+/**
+ * 一条署名支线的标记：署名的名字（点开看这条线）+ 老师那侧的【采纳】。
+ * 名字用 `、` 并好几个人，是服务端那条支线自带的（见 chess_class_branch_record）。
+ */
+function nameMarks(node, host) {
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'pgn-name';
+  chip.dataset.path = node.path.join(',');
+  chip.textContent = node.label;
+  chip.setAttribute(
+    'aria-label',
+    `${node.label} 的这条线：${node.moves.join(' ')}。${node.path.length > 1 ? '' : '点名字看走法。'}`,
+  );
+  host.append(chip);
+  if (classAdoptionOffer(node)) {
+    const adopt = document.createElement('button');
+    adopt.type = 'button';
+    adopt.className = 'pgn-adopt';
+    adopt.dataset.path = node.path.join(',');
+    adopt.textContent = '采纳';
+    adopt.disabled = classRequestOut;
+    adopt.setAttribute('aria-label', `把 ${node.label} 的答案采纳成正解`);
+    host.append(' ', adopt);
+  }
+}
+
+/**
+ * 只有老师在课堂里，才在顶层的署名答案旁边摆一个【采纳】。
+ *
+ * 请求悬着的时候也要摆，只是先禁用 —— 加入课堂那次渲染就发生在这趟请求里面，
+ * 把它整个省掉的话，请求落地后棋谱不会重画，老师就再也找不到这个按钮了。
+ */
+function classAdoptionOffer(node) {
+  return mode === 'class'
+    && classSession.isTeacher
+    && node.path.length === 1;
+}
+
+/** 看着的那条线（或者它下面的任一子变化）是不是这条支线 —— 收起与展开就按它判。 */
+function pathOpens(viewPath, nodePath) {
+  return viewPath.length >= nodePath.length
+    && nodePath.every((value, i) => viewPath[i] === value);
 }
 
 /**
@@ -2806,11 +2903,22 @@ function updateModeUi() {
     els.classModeNote.textContent = classSession.handRequired
       ? '多人课堂：学生举手，老师批准后走一步。'
       : '单人课堂：无需举手，白黑双方都可以直接走。';
+    // 提问是老师这一侧的动作：按钮只改主线之外的那件"现在在问哪一步"的事。
+    els.classAskLabel.textContent = classAskLive ? '重新提问' : '问这一步';
+    els.classAskBtn.disabled = classRequestOut;
+    // 棋谱上那几颗【采纳】也跟着这趟请求起伏：请求落地后这里会刷，棋谱不用重画。
+    for (const btn of els.pgnBody.querySelectorAll('.pgn-adopt')) {
+      btn.disabled = classRequestOut;
+    }
   }
   if (spectating) {
-    els.classStudentStatus.textContent = classSession.handRequired
-      ? CLASS_HAND_NOTE[classSession.handStatus] ?? '等待老师走子……'
-      : '无需举手，白黑双方都可以直接走。';
+    els.classStudentStatus.textContent = classAskLive
+      ? (classSession.canMove
+        ? '老师在提问这一步：把答案直接走出来，它会记成你署名的支线。'
+        : '老师在提问这一步。想答就举手，老师点到你再走。')
+      : classSession.handRequired
+        ? CLASS_HAND_NOTE[classSession.handStatus] ?? '等待老师走子……'
+        : '无需举手，白黑双方都可以直接走。';
     const raised = classSession.handStatus === 'raised';
     els.classHandBtn.querySelector('.class-hand-label').textContent = raised ? '放下手' : '举手';
     els.classHandBtn.classList.toggle('hidden', !classSession.handRequired);
@@ -2931,7 +3039,12 @@ function movableColorNow() {
   if (gameFinished() && !branchingEnabled()) return null;
   // 回看时试走当前显示局面的行棋方；课堂里只有老师可以改全班的变化。
   if (branchingEnabled() && reviewing()) {
-    if (mode === 'class' && !classSession.isTeacher) return null;
+    // 提问是这条规矩唯一的例外：全班的眼位停在被问的那一步，学生交的答案正要走
+    // 在那一步上，挡在这里的话提示写着"把答案走出来"而棋盘一步都不应。
+    if (mode === 'class' && !classSession.isTeacher) {
+      if (!classAskLive) return null;
+      if (classSentSan !== null || !classSession.canMove) return null;
+    }
     const pos = shownPosition(viewPlies());
     return pos.turn();
   }
@@ -3127,6 +3240,12 @@ function attemptMove(from, to, { animate }) {
     clearSelection();
     renderAll();
     showToast('存档的主线不能改写；先回看一手，再试走支线。');
+    return;
+  }
+  // 提问挂着的时候，学生走的这一手是"答案"而不是"下这盘棋"：它记成一条署名支线，
+  // 共享的那份主线一步都不动 —— 不同学生交的不同答案要能同时摆在同一张棋盘上比。
+  if (mode === 'class' && classAskLive && classSession.isStudent) {
+    answerClassQuestion(from, to);
     return;
   }
   // 分析模式里回头看旧局面时，这一手是记进棋谱的变化而不是在下这盘棋（见 #107）。
@@ -3454,6 +3573,7 @@ function teardownForModeChange() {
   classSentAt = 0;
   classYourHand = 'none';
   classRequestOut = false;
+  resetClassNarration();
   clearTimeout(classAnnotTimer);
   classAnnotTimer = 0;
   aiToken++;
@@ -4419,6 +4539,7 @@ function enterClassIdle() {
   classEndShown = false;
   classSentAt = 0;
   classYourHand = 'none';
+  resetClassNarration();
   manualEnd = null;
   reviewIndex = null;
   aiToken++;
@@ -4538,6 +4659,7 @@ function sitInClass(cls) {
   classSentBranch = null;
   classEndShown = false;
   classSentAt = 0;
+  resetClassNarration();
   classYourHand = cls.you?.hand ?? 'none';
   finishPromotion(null);
   clearSelection();
@@ -4562,9 +4684,14 @@ function sitInClass(cls) {
   const text =
     classUiState === 'teaching'
       ? `课堂已开。课堂码 ${cls.code} —— 让学生输这四位数字进来。`
-      : cls.you?.can_move
-        ? `已进入课堂 ${cls.code}。无需举手，现在可以直接走棋。`
-        : `已进入课堂 ${cls.code}。先看着，想走棋就举手。`;
+      : classAskLive
+        // 中途进来的学生第一眼就该看见"老师在问这一步"，否则她会以为轮到下这盘棋。
+        ? `已进入课堂 ${cls.code}。老师在提问这一步。${classSession.canMove
+          ? '把答案走出来，它会记成你署名的支线。'
+          : '想答就举手，老师点到你再走。'}`
+        : cls.you?.can_move
+          ? `已进入课堂 ${cls.code}。无需举手，现在可以直接走棋。`
+          : `已进入课堂 ${cls.code}。先看着，想走棋就举手。`;
   els.srStatus.textContent = text;
   showToast(text);
   track('Class Joined', { role: cls.you?.role });
@@ -4574,11 +4701,121 @@ function branchKey(data) {
   return JSON.stringify([data?.path ?? [], data?.ply ?? 0, data?.san ?? '']);
 }
 
+/**
+ * 每收一次服务端快照，从它那份事件表里重读"问到哪一步、谁的答案被采纳了"。
+ * 课堂的记录只有一份，界面上这两样都是它的投影 —— 自己另存一份状态迟早和
+ * 别人看到的不一样（见 net/classroom.js 的 classAskState / classAdoptions）。
+ */
+function syncClassNarration() {
+  classAskLive = classSession.ask;
+  classAdopted = classSession.adoptions;
+}
+
+/** 换一个课堂（或者不上了）：提问与署名这些课堂记忆一概不带过去。 */
+function resetClassNarration() {
+  classAskLive = null;
+  classAdopted = new Map();
+  classSentAnswer = null;
+}
+
+/** 自己这一份答案的署名：服务端记回来之前先把名字画在棋谱上。 */
+function ownAnswerCredit() {
+  const player = account?.player?.() ?? null;
+  return {
+    label: classBranchLabel(player?.nickname ?? '我'),
+    owner: Number.isInteger(player?.id) ? player.id : null,
+  };
+}
+
+/**
+ * 一条署名支线（学生答的那一手）记进棋谱，但不改主线、也不把所有人的棋盘拽过去：
+ * 全班还看着被提问的那一步，下一个学生才答得了自己的那一份。
+ *
+ * 同一个答案由两个学生交上来就是同一条线（顶掉同一手的同一着），名字多一个 ——
+ * 和 chess_class_branch_record 的并线口径一致。
+ */
+function recordAnswerLine(ply, san, credit) {
+  if (!san || !Number.isInteger(ply) || ply < 0 || ply > game.history().length) return false;
+  const known = findBranch([], ply, san);
+  if (known) return creditBranch(known, credit);
+  return Boolean(branchAt([], ply, san, credit));
+}
+
+/**
+ * 老师摆好一个问题：眼位挪到被问的那一步。
+ *
+ * 服务端不动主线（`cls.fen` 不变），它只是把"问的是第几手"和那一刻的 FEN 记进
+ * 事件表；这边跟着看同一个局面，学生交的答案才和判合法性用的是同一张棋盘。
+ */
+function followClassAsk(data) {
+  const ply = Number(data?.ply);
+  if (!Number.isInteger(ply) || ply < 0 || ply > game.history().length) return false;
+  setActiveBranch(null);
+  reviewIndex = ply;
+  clearSelection();
+  const who = classSession.isTeacher ? '已提问这一步。' : '老师在提问这一步。';
+  const text = `${who}${classSession.handRequired
+    ? '想答就举手，老师点到你再走。' : '直接走你答的那一手。'}`;
+  els.srStatus.textContent = text;
+  showToast(text);
+  return true;
+}
+
+/** 提问作废（走子 / 悔棋 / 新局 / 采纳）之后，把全班的眼位交还给最新一步。 */
+function releaseClassAskView() {
+  if (classAskLive && !isViewingBranch()) reviewIndex = null;
+}
+
+/**
+ * 采纳一条支线当正解：主线换成那条线，被顶掉的旧尾巴退回成支线 —— 所以点错了能
+ * 反悔，那条线还在棋谱里，再采纳一次就换回去。
+ *
+ * engine 里的 history 改不了，只能拿新的主线整盘重放（支线树 promoteBranch 已经
+ * 搬好）。重放不过去或者和端上算的那个局面不一致，就退回原来的树报"记不下去"，
+ * 由调用方整盘重读。
+ */
+function applyClassPromote(data) {
+  const ply = Number(data?.ply);
+  const san = String(data?.san ?? '');
+  if (!san || !Number.isInteger(ply) || ply < 0) return false;
+  const before = getBranches();
+  const ledgerBefore = new Map(classAdoptLedger);
+  const main = promoteBranch(mainSans(), ply, san, classAdoptLedger);
+  if (!main || !replayMainLine(main)) {
+    restoreBranches(before);
+    classAdoptLedger = ledgerBefore;
+    return false;
+  }
+  const after = String(data?.fen_after ?? '');
+  if (after && fenCore(game.fen()) !== fenCore(after)) {
+    restoreBranches(before);
+    classAdoptLedger = ledgerBefore;
+    return false;
+  }
+  return true;
+}
+
+/** 按 SAN 序列把 engine 摆回某个主线（采纳之后主线换了，只能整盘重放）。 */
+function replayMainLine(sans) {
+  game.reset();
+  for (const san of sans) {
+    if (!game.move(san)) return false;
+  }
+  return true;
+}
+
 function applyClassBranch(data) {
   const path = Array.isArray(data?.path) ? data.path : [];
   const ply = Number(data?.ply);
   const san = String(data?.san ?? '');
   if (!san || !Number.isInteger(ply) || ply < 0) return false;
+  // 学生交的答案：只记成一条署名支线，棋盘停在被提问的那一步不动。
+  if (data?.named) {
+    return recordAnswerLine(ply, san, {
+      label: classBranchLabel(data?.label ?? ''),
+      owner: Number.isInteger(data?.owner) ? data.owner : null,
+    });
+  }
   if (path.length === 0) {
     if (ply > game.history().length) return false;
     reviewIndex = ply;
@@ -4589,6 +4826,60 @@ function applyClassBranch(data) {
   return true;
 }
 
+/**
+ * 学生把这一手当成答案交上去。
+ *
+ * 答案不改主线、也不把棋盘推向下一步：它只是棋谱上多出来的一条署名支线，全班的眼
+ * 位仍停在被提问的那一步（见 chess_class_move.php：提问生效时学生的 move 请求走的
+ * 就是这条路，服务端拿提问那一刻的 FEN 判合法性）。
+ */
+function answerClassQuestion(from, to) {
+  if (classRequestOut || classSentSan || classSentBranch) return;
+  // 交出去的那一份还悬着：先给它一个期限，请求丢了不能把棋盘锁死。
+  if (classSentAnswer && Date.now() - classSentAt >= CLASS_SENT_MS) classSentAnswer = null;
+  if (classSentAnswer) return;
+  if (!classSession.canMove) {
+    clearSelection();
+    renderAll();
+    showToast(classSession.handRequired
+      ? '先举手，老师点到你才能交这一手。'
+      : '这一步现在轮不到你走。');
+    return;
+  }
+  // 眼睛必须落在被提问的那一步上，否则这手棋判的是另一张棋盘。
+  if (isViewingBranch() || viewPlies() !== classAskLive.ply) {
+    if (!followClassAsk(classAskLive)) return;
+    showToast('回到老师提问的那一步再交答案。');
+    clearSelection();
+    renderAll();
+    return;
+  }
+  // 用提问那一刻快照的那份局面判合法性（服务端也是拿它判的），不碰主线：shownPosition
+  // 在看主线末尾时返回的就是 game 本身，在那上面走一步会把主线改掉。
+  const played = new Chess(classAskLive.fen).move({ from, to }); // 升变按后，和分析支线同一口径
+  if (!played) {
+    clearSelection();
+    renderAll();
+    return;
+  }
+  if (!recordAnswerLine(classAskLive.ply, played.san, ownAnswerCredit())) return;
+  classSentAnswer = branchKey({ path: [], ply: classAskLive.ply, san: played.san });
+  classSentAt = Date.now();
+  clearSelection();
+  renderAll();
+  sendClassAnswer(played.san);
+}
+
+/** 交答案走的就是"走一步"那个请求：服务端在提问生效时自己把它记成署名支线。 */
+async function sendClassAnswer(san) {
+  const reply = await classCall(() => classSession.move(san));
+  if (!reply?.ok) {
+    classSentAnswer = null;
+    if (classSession.cls) rebuildClass(classSession.cls);
+    renderAll();
+  }
+}
+
 function applyClassUndo(data) {
   const last = game.history().at(-1);
   if (!last || last.san !== data?.san) return false;
@@ -4597,6 +4888,8 @@ function applyClassUndo(data) {
   clearTimeout(gameOverTimer);
   closeDialogs();
   const ply = game.history().length;
+  // 主线退回到采纳点之前，那一条台账说的已经不是棋盘上的线了（同服务端重放里的清理）。
+  for (const at of [...classAdoptLedger.keys()]) if (at >= ply) classAdoptLedger.delete(at);
   const path = findBranch([], ply, data.san) || branchAt([], ply, data.san);
   if (path) enterBranch(path, 1);
   return true;
@@ -4606,6 +4899,8 @@ function applyClassReset() {
   manualEnd = null;
   classEndShown = false;
   reviewIndex = null;
+  // 新局之后上一盘的采纳台账作废：名字不能从这一盘漏到下一盘。
+  classAdoptLedger.clear();
   resetBoard();
   resetTracking();
   clearSelection();
@@ -4626,6 +4921,7 @@ function applyClassEvents(events) {
     classAppliedSeq = event.seq;
     const data = event.data ?? {};
     if (event.type === 'move') {
+      releaseClassAskView();
       // The referee writing down what this side already played in anticipation.
       if (data.san === classSentSan) {
         classSentSan = null;
@@ -4634,19 +4930,39 @@ function applyClassEvents(events) {
       if (!game.move(data.san)) return false;
       trackGameStart();
     } else if (event.type === 'branch') {
-      if (classSentBranch === branchKey(data)) {
+      // 自己交的那份答案回来了：这一条照记，因为署名以服务端为准 —— 同一个答案有
+      // 两个学生交时它是并好的"Anna、Bea"，本地那一份只有自己一个名字。
+      const mine = Boolean(data?.named) && classSentAnswer === branchKey(data);
+      if (mine) classSentAnswer = null;
+      if (!mine && classSentBranch === branchKey(data)) {
         classSentBranch = null;
         continue;
       }
       if (!applyClassBranch(data)) return false;
     } else if (event.type === 'undo') {
+      releaseClassAskView();
       if (!applyClassUndo(data)) return false;
     } else if (event.type === 'reset') {
+      releaseClassAskView();
       if (!applyClassReset()) return false;
+    } else if (event.type === 'ask') {
+      if (!followClassAsk(data)) return false;
+    } else if (event.type === 'promote') {
+      releaseClassAskView();
+      if (!applyClassPromote(data)) return false;
+      // 采纳把主线整段换掉了，那不是悔棋也不是走了一步：把步数对齐到新主线末尾，
+      // 否则紧接着的那次重画会用它自己的口径盖掉下面这句（主线变短就说「已悔棋」）。
+      announcedPlies = game.history().length;
+      const name = String(data?.label ?? '').trim();
+      const text = name ? `正解换了：老师采纳了 ${name} 的这条线。` : '老师把这条支线采纳成了正解。';
+      els.srStatus.textContent = text;
+      showToast(text);
+      track('Class Adopted', { ply: data?.ply });
     } else if (event.type === 'annotation') {
       annotationOverlay.applyRemote(game.fen(), data.annotations);
     }
   }
+  syncClassNarration();
   return true;
 }
 
@@ -4672,6 +4988,8 @@ function classDrifted(cls) {
  */
 function rebuildClass(cls) {
   resetBoard();
+  // 支线树是 resetBoard 里清的，台账得自己清：整盘重放会把这些事件再走一遍。
+  classAdoptLedger.clear();
   for (const event of classSession.events) {
     if (event.type === 'move') {
       const san = event.data?.san;
@@ -4682,6 +5000,8 @@ function rebuildClass(cls) {
       if (!applyClassUndo(event.data)) break;
     } else if (event.type === 'reset') {
       applyClassReset();
+    } else if (event.type === 'promote') {
+      if (!applyClassPromote(event.data)) break;
     } else if (event.type === 'annotation') {
       annotationOverlay.applyRemote(game.fen(), event.data?.annotations);
     }
@@ -4693,6 +5013,12 @@ function rebuildClass(cls) {
   classAppliedSeq = classSession.seqSeen();
   classSentSan = null;
   classSentBranch = null;
+  resetClassNarration();
+  syncClassNarration();
+  // 整盘重放会把眼位冲回最新一步，而提问还挂着的话全班该看着的是被问的那一步。
+  if (classAskLive && !isViewingBranch()) {
+    reviewIndex = Math.min(classAskLive.ply, game.history().length);
+  }
   clampReview();
 }
 
@@ -4704,6 +5030,9 @@ function endClass() {
   classHomework?.reset();
   classAttendance?.reset();
   classUiState = 'ended';
+  // 课堂散了，问题也就作废：眼位从被问的那一步交还给最后一步。
+  releaseClassAskView();
+  resetClassNarration();
   finishPromotion(null);
   clearSelection();
   closeDialogs();
@@ -4835,6 +5164,33 @@ async function sendClassUndo() {
   if (!reply?.ok && classSession.cls) rebuildClass(classSession.cls);
 }
 
+/**
+ * 老师摆好一个问题：服务端只记下"问的是第几手"和那一刻的局面，主线一步都不动。
+ * 全班看着被问的那一步，交上来的答案各自成为一条署名支线。
+ *
+ * 提问只能问主线上的局面（服务端是按主线数到第几手来取那个 FEN 的），所以正在
+ * 支线上拆解时先退回主线 —— 分岔点就是能问的那一步。
+ */
+async function askClassQuestion() {
+  if (!classSession.isTeacher || !classSession.code || classRequestOut) return;
+  if (isViewingBranch()) setActiveBranch(null);
+  await classCall(() => classSession.control('ask', { ply: viewPlies() }));
+}
+
+/**
+ * 采纳一条支线当正解。不猜结果：服务端那条 promote 事件回来时才动棋谱（它自己
+ * 也算一遍被顶掉的旧尾巴），这边失败就整盘重读，成功则由快照里的事件负责画。
+ */
+async function adoptClassLine(node) {
+  if (!classSession.isTeacher || !classSession.code || classRequestOut) return;
+  const reply = await classCall(() => classSession.control('promote', {
+    ply: node?.branchIndex,
+    san: node?.moves?.[0] ?? '',
+  }));
+  if (!reply?.ok && classSession.cls) rebuildClass(classSession.cls);
+  renderAll();
+}
+
 function requestClassNewGame() {
   if (!classSession.isTeacher || !classSession.code) return;
   closeDialogs();
@@ -4946,11 +5302,24 @@ function pgnNames() {
   return myColor === 'w' ? { w: 'Player', b: cpu } : { w: cpu, b: 'Player' };
 }
 
+/**
+ * 采纳上主线的署名，对得上当前棋谱的那些：ply -> 名字。
+ * 那一手后来被人改走过，名字就不该再挂在它上面 —— 界面上 `renderMoves` 也是这么筛的。
+ */
+function classLineCredits(sans) {
+  const out = new Map();
+  for (const [ply, credit] of classAdopted) {
+    if (credit?.label && sans[ply] === credit.san) out.set(ply, credit.label);
+  }
+  return out.size ? out : null;
+}
+
 function currentPgn(date) {
   const end = currentEnd();
   const names = pgnNames();
+  const sans = game.history().map((m) => m.san);
   const baseArgs = {
-    sans: game.history().map((m) => m.san),
+    sans,
     result: end ? end.result : '*',
     white: names.w,
     black: names.b,
@@ -4961,6 +5330,8 @@ function currentPgn(date) {
     startFen: fenCore(gameOrigin) === fenCore(START_FEN) ? null : gameOrigin,
     // 分析里记下的支线树一起写出去（PGN 的括号段），不然换到别的软件就只剩主线。
     variations: getBranches(),
+    // 谁答对被采纳的那一手，名字写在棋里：走法区只留一个名字，文件里说的是全过程。
+    credits: classLineCredits(sans),
   };
 
   // Use annotated PGN if review data is available
@@ -5297,6 +5668,7 @@ els.classJoinForm.addEventListener('submit', (e) => {
 els.classLeaveBtn.addEventListener('click', leaveClass);
 els.classStudentLeaveBtn.addEventListener('click', leaveClass);
 els.classHandBtn.addEventListener('click', toggleHand);
+els.classAskBtn.addEventListener('click', askClassQuestion);
 
 // A teacher's drawing is broadcast, but only after a short pause so that a
 // single dragged arrow does not turn into thirty requests.
@@ -5383,8 +5755,31 @@ els.moveList.addEventListener('click', (e) => {
 // 棋盘下方那份棋谱：括号里的走法点一下就把棋盘挪到那条支线上，主线那一段还是
 // 普通的跳步。只有分析开着时这些 token 才是按钮（见 pgnPly）。
 els.pgnBody.addEventListener('click', (e) => {
+  if (!branchingEnabled()) return;
+  // 署名支线的那个名字：先认它。点一下把那条线展开（棋盘跟着看过去），再点收回主线。
+  const name = e.target.closest('.pgn-name');
+  if (name) {
+    const path = (name.dataset.path ?? '').split(',').filter(Boolean).map(Number);
+    if (!path.length) return;
+    const view = getActiveBranch();
+    if (view && pathOpens(view.path, path)) {
+      goToPly(viewPlies()); // 收回主线：这条署名支线重新折成一个名字
+      return;
+    }
+    if (!enterBranch(path, 0)) return;
+    renderAll();
+    announceReview();
+    return;
+  }
+  const adopt = e.target.closest('.pgn-adopt');
+  if (adopt) {
+    const path = (adopt.dataset.path ?? '').split(',').filter(Boolean).map(Number);
+    const node = path.length ? getNode(path) : null;
+    if (node) adoptClassLine(node);
+    return;
+  }
   const token = e.target.closest('.pgn-ply');
-  if (!token || !branchingEnabled()) return;
+  if (!token) return;
   const path = (token.dataset.path ?? '').split(',').filter(Boolean).map(Number);
   const ply = Number(token.dataset.ply);
   if (!path.length) {

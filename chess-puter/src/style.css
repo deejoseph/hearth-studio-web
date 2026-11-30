@@ -2353,6 +2353,20 @@ button.ply:focus-visible {
   font-weight: 700;
 }
 
+/* 被采纳为正解的那一手，名字挂在走法区的 SAN 后面：一盘棋上有好几个这样的点，也就
+   有好几个孩子上棋谱的机会。父级 `.move-row .ply` 是单行省略号，所以这里也 nowrap，
+   长了由它一起截断 —— 不能把行撑高，也不能把左右两列挤错位。 */
+.ply-name {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--good) 18%, transparent);
+  color: var(--good);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Stands in for the list before the first move, and takes the space the list
    would have had, so the review bar sits at the foot of the card either way
    rather than stranding its divider halfway up an empty one. */
@@ -2452,6 +2466,66 @@ button.pgn-ply:focus-visible {
   background: var(--accent);
   color: var(--accent-contrast, #fff);
   font-weight: 700;
+}
+
+/* 课堂上学生答的那条线，拆完就折成一个名字（见 notationBranch）：一行一个名字，走法
+   先藏起来，点名字才在棋盘上摆出来看。括号不是真删掉 —— 导出的 PGN 里走法照旧全在。 */
+.pgn-var.collapsed {
+  margin: 3px 0 3px 4px;
+  line-height: 1.6;
+}
+
+button.pgn-name,
+button.pgn-adopt {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  font-size: inherit;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* 名字本身是个按钮（点开这条线），所以做成一颗胶囊，别和旁边的 SAN 混成一片。 */
+button.pgn-name {
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+button.pgn-name:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* 老师的【采纳】：把这条答案换成正解，名字随后上走法区。它只是顺手一步，压暗一点。 */
+button.pgn-adopt {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+button.pgn-adopt:hover {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+/* 一趟课堂请求还悬着的时候按钮只是暂禁用，别让人以为它消失了。 */
+button.pgn-adopt:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+button.pgn-adopt:disabled:hover {
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+button.pgn-name:focus-visible,
+button.pgn-adopt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* The review toolbar sits above the move list, so the three modes stay

@@ -2,6 +2,8 @@
 /**
  * 课堂走子。POST JSON: {code, san}
  * 老师随时可走；一对一学生直接走，多名学生需老师批准后走。
+ * 老师在提问（ask）时，学生这一步不进主线，而是在提问的局面下另起一条实名支线，
+ * 全班棋谱仍然同步，老师可以把几条答案挨个拆解后采纳一条。
  * 走子合法性由 chess_engine 裁判，和 1v1 房间同一套标准。
  */
 require_once __DIR__ . '/chess_guard.php';
@@ -58,6 +60,41 @@ try {
             $id,
             $teacherCanTeach
         );
+
+        // 老师在提问：学生这一步是答案，走实名支线，不动主线，也不动全班的局面。
+        if (!$isTeacher && $canMove) {
+            $ask = chess_class_ask_state(chess_class_events_since_reset($conn, $class['id']));
+            if ($ask !== null) {
+                $members = chess_class_members($conn, $class['id']);
+                $nickname = '';
+                foreach ($members as $m) {
+                    if ((int) $m['player_id'] === (int) $id) {
+                        $nickname = (string) ($m['nickname'] ?? '');
+                        break;
+                    }
+                }
+                $answered = chess_class_answer($class, $san, $id, $ask, true, $nickname);
+                if ($answered['err'] !== null) {
+                    return ['ok' => false, 'code' => $answered['err'], 'class' => $public($class)];
+                }
+                $afterAnswer = $answered['class'];
+                if (!chess_write_class($conn, $afterAnswer, $class['seq'])) {
+                    return ['ok' => false, 'code' => 'stale_class_move', 'class' => $public($class)];
+                }
+                if (!chess_class_insert_event($conn, $afterAnswer['id'], $answered['event'])) {
+                    throw new RuntimeException('class answer event failed');
+                }
+                if ($member['hand_status'] === CHESS_HAND_APPROVED
+                    && !chess_class_set_hand($conn, $afterAnswer['id'], $id, CHESS_HAND_NONE)) {
+                    throw new RuntimeException('class move hand reset failed');
+                }
+                return ['ok' => true, 'payload' => [
+                    'ok' => true,
+                    'class' => $public($afterAnswer),
+                    'event' => $answered['event'],
+                ]];
+            }
+        }
 
         $played = chess_class_move($class, $san, $id, $canMove);
         if ($played['err'] !== null) {

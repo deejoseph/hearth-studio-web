@@ -44,6 +44,18 @@ function timeControlTag(control) {
 }
 
 /**
+ * 署名写成一个 PGN 注释：`{答案 Anna、Bea}` / `{正解 Anna}`。
+ * 注释里不能再有花括号和换行，否则别的软件读到那儿就断在半截括号里。
+ */
+function creditComment(body) {
+  const text = String(body ?? '')
+    .replace(/[{}]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? `{${text}}` : null;
+}
+
+/**
  * 一条支线写成一个括号段，段里再分出去的支线往里再套一层括号。
  *
  * `prefix` 是从开局位置走到这层的分叉点要经过的全部走法：主线那段，加上每一层
@@ -51,9 +63,12 @@ function timeControlTag(control) {
  * 线里有一手假着的，整条丢掉（`variationLabels` 返回 null）。写进棋谱就是假棋谱，
  * 别的软件读到假着会把整盘停在那里，比少一条支线糟得多。
  *
+ * 署了名的支线（课堂上学生答的那条）在括号里跟着那一手写一条 `{答案 …}` 注释 ——
+ * 界面上它折成了一个名字，文件里得说清这条线是谁的。
+ *
  * @param {string} originFen
  * @param {string[]} prefix 分叉点之前的走法（从开局位置数下来）
- * @param {{branchIndex: number, moves: string[], children?: unknown[]}} branch
+ * @param {{branchIndex: number, moves: string[], children?: unknown[], label?: string}} branch
  * @returns {string | null} `(...)` —— 一整个 token，断在中间的半个括号会被当成坏文件
  */
 function branchToken(originFen, prefix, branch) {
@@ -64,6 +79,8 @@ function branchToken(originFen, prefix, branch) {
 
   const groups = childrenByIndex(branch.children, moves.length);
   const parts = [];
+  // 署名的那条线：名字写在"答案"那一手后面，括号里的续着是老师拆的，不算谁的。
+  const credit = branch.label ? creditComment(`答案 ${branch.label}`) : null;
   // branchIndex=0 的子支线替代的是本支线的第一个动作。括号本该跟在它替代的那一手
   // 后面，这里没有那一手 —— 只能写在括号最前面。
   parts.push(...childTokens(groups, 0, originFen, prefix, moves));
@@ -77,6 +94,7 @@ function branchToken(originFen, prefix, branch) {
     }
     parts.push(san);
     lastNumber = lbl.number;
+    if (k === 0 && credit) parts.push(credit);
 
     const nested = childTokens(groups, k + 1, originFen, prefix, moves);
     if (nested.length) {
@@ -118,8 +136,11 @@ function childrenByIndex(children, lineLen) {
  *
  * `annotate(ply)` 是复盘用的，返回那一手的标注 token（NAG 和 `{ [%eval …] }`），
  * 不传就只出走法。两份导出共用这一份，回合号和支线的写法才不会各写各的。
+ *
+ * `credits` 是采纳上主线的署名（ply -> 名字，见 net/classroom.js 的 classAdoptions）：
+ * 课堂上被老师采纳为"正解"的那一手，名字要跟着写进文件，孩子在棋谱上留得下名。
  */
-function movetextTokens({ sans, result, startFen, variations, annotate }) {
+function movetextTokens({ sans, result, startFen, variations, annotate, credits }) {
   const originFen = startFen || START_FEN;
   const groups = childrenByIndex(variations, sans.length);
   const tokens = [];
@@ -140,6 +161,10 @@ function movetextTokens({ sans, result, startFen, variations, annotate }) {
     lastNumber = lbl.number;
 
     if (annotate) tokens.push(...annotate(i));
+
+    // 采纳上主线的答案：名字跟在这一手后面，孩子导出的棋谱里留着这个点。
+    const credited = creditComment(credits?.get(i) ? `正解 ${credits.get(i)}` : '');
+    if (credited) tokens.push(credited);
 
     // 从这一手之后分出去的支线，括号紧跟在它后面：PGN 读作"这手可以不走"。
     const branches = childTokens(groups, i + 1, originFen, [], sans);
@@ -171,8 +196,8 @@ function wrap(tokens) {
 }
 
 /** `1. e4 e5 2. Nf3` … wrapped at LINE_WIDTH, with the result appended. */
-function movetext(sans, result, startFen, variations) {
-  return wrap(movetextTokens({ sans, result, startFen, variations }));
+function movetext(sans, result, startFen, variations, credits) {
+  return wrap(movetextTokens({ sans, result, startFen, variations, credits }));
 }
 
 /**
@@ -188,6 +213,7 @@ function movetext(sans, result, startFen, variations) {
  *   event?: string, site?: string,
  *   startFen?: string|null,         开局不是标准局时写进 SetUp + FEN，省略则不写
  *   variations?: {branchIndex: number, moves: string[], children: []}[]|null  分析里记下的支线树
+ *   credits?: Map<number, string>|null  主线第 N 手（从 0 数）是谁答对被采纳的
  * }} game
  */
 export function buildPgn({
@@ -202,6 +228,7 @@ export function buildPgn({
   site = 'www.ichessgeek.com/chess',
   startFen = null,
   variations = null,
+  credits = null,
 }) {
   const tags = [
     ['Event', event],
@@ -221,7 +248,7 @@ export function buildPgn({
   if (startFen) tags.push(['SetUp', '1'], ['FEN', startFen]);
 
   const header = tags.map(([key, value]) => `[${key} "${tagValue(value)}"]`).join('\n');
-  return `${header}\n\n${movetext(sans, result, startFen, variations)}\n`;
+  return `${header}\n\n${movetext(sans, result, startFen, variations, credits)}\n`;
 }
 
 /** A filesystem-safe name for a downloaded game. */
@@ -274,6 +301,7 @@ export function bundleFilename(date, count) {
  *   event?: string, site?: string,
  *   startFen?: string|null,         开局不是标准局时写进 SetUp + FEN
  *   variations?: {branchIndex: number, moves: string[], children: []}[]|null  分析里记下的支线树
+ *   credits?: Map<number, string>|null  主线第 N 手（从 0 数）是谁答对被采纳的
  *   review?: {
  *     results: Array<{ classification: string, loss?: number, evalBefore?: number, evalAfter?: number }>,
  *   },
@@ -291,6 +319,7 @@ export function buildAnnotatedPgn({
   site = 'www.ichessgeek.com/chess',
   startFen = null,
   variations = null,
+  credits = null,
   review,
 }) {
   const tags = [
@@ -314,6 +343,7 @@ export function buildAnnotatedPgn({
     result,
     startFen,
     variations,
+    credits,
     // 复盘标注只有主线这一份：支线还没跑过引擎（#107 的多变化分析没做），
     // 所以括号段里只有走法，不带 NAG 和评分。
     annotate: (i) => {

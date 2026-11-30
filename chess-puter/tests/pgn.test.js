@@ -412,6 +412,71 @@ describe('分析里记下的支线（#107 → 导出）', () => {
   });
 });
 
+describe('课堂的署名写进棋谱（答案 / 正解）', () => {
+  const MAIN = ['e4', 'e5', 'Nf3', 'Nc6'];
+
+  it('names the answer inside its own parentheses', () => {
+    const pgn = buildPgn({
+      ...base,
+      sans: MAIN,
+      variations: [{ branchIndex: 1, moves: ['c5', 'Nf3'], label: 'Anna、Bea' }],
+    });
+    // 名字挂在被采纳的那一手后面：括号里的续着是老师拆的，不算谁的答案。
+    expect(moveText(pgn)).toBe('1. e4 (1... c5 {答案 Anna、Bea} 2. Nf3) 1... e5 2. Nf3 Nc6 *');
+  });
+
+  it('writes the adopted line’s name after that main-line move', () => {
+    const pgn = buildPgn({
+      ...base,
+      sans: MAIN,
+      credits: new Map([[1, 'Anna']]),
+    });
+    expect(moveText(pgn)).toBe('1. e4 e5 {正解 Anna} 2. Nf3 Nc6 *');
+  });
+
+  it('keeps the credit after that move’s review marks', () => {
+    const pgn = buildAnnotatedPgn({
+      ...base,
+      sans: MAIN,
+      credits: new Map([[0, 'Anna']]),
+      review: { results: [{ classification: 'best', evalAfter: 30 }] },
+    });
+    expect(moveText(pgn)).toBe('1. e4 $1 { [%eval +0.30] } {正解 Anna} e5 2. Nf3 Nc6 *');
+  });
+
+  it('leaves a nameless export exactly as it was', () => {
+    const plain = buildPgn({ ...base, sans: MAIN });
+    expect(buildPgn({ ...base, sans: MAIN, credits: new Map() })).toBe(plain);
+    expect(buildPgn({ ...base, sans: MAIN, credits: null })).toBe(plain);
+  });
+
+  it('cannot be broken open by a nickname with braces in it', () => {
+    const pgn = moveText(buildPgn({
+      ...base,
+      sans: MAIN,
+      credits: new Map([[1, 'A}b{穿' ], [2, '换行\n名字']]),
+    }));
+    // 注释里不许再有花括号，也不能换行 —— 否则读到那儿就断在半截括号里。
+    expect(pgn).toContain('{正解 A b 穿}');
+    expect(pgn).toContain('{正解 换行 名字}');
+    expect(pgn.split('\n').filter((line) => line.includes('正解'))).toHaveLength(1);
+    const braces = [...pgn.matchAll(/[{}]/g)].map((m) => m[0]);
+    expect(braces.length % 2).toBe(0);
+  });
+
+  it('still reads back through the parser, names and all', () => {
+    const parsed = parsePgn(buildPgn({
+      ...base,
+      sans: MAIN,
+      result: '1-0',
+      credits: new Map([[1, 'Anna']]),
+      variations: [{ branchIndex: 2, moves: ['d4'], label: 'Bea' }],
+    }));
+    expect(parsed.moves).toEqual(MAIN);
+    expect(parsed.result).toBe('1-0');
+  });
+});
+
 describe('a game that did not start from the usual position', () => {
   const ENDGAME = '8/6pk/8/7p/4K2P/5P2/8/8 b - - 3 61';
 

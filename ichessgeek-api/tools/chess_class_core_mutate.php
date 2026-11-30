@@ -89,6 +89,30 @@ $mutations = [
         "    return \$students > 1;",
         "    return \$students >= 1;",
     ],
+    'M13 提问不随主线失效' => [
+        "            [CHESS_EVT_MOVE, CHESS_EVT_UNDO, CHESS_EVT_RESET, CHESS_EVT_PROMOTE], true)) {",
+        "            [CHESS_EVT_RESET], true)) {",
+    ],
+    'M14 采纳按下标定位' => [
+        "        if ((\$child['branchIndex'] ?? null) === \$ply && (\$child['moves'][0] ?? null) === \$san) {",
+        "        if (true) {",
+    ],
+    'M15 同名重复署名' => [
+        "    if (!in_array(\$name, \$list, true)) \$list[] = \$name;",
+        "    \$list[] = \$name;",
+    ],
+    'M16 署名让给最后一个人' => [
+        "    if (\$owner !== null && empty(\$node['owner'])) \$node['owner'] = \$owner;",
+        "    if (\$owner !== null) \$node['owner'] = \$owner;",
+    ],
+    'M17 学生答案改全班局面' => [
+        "    \$class['seq']++;\n    \$event = [\n        'seq' => \$class['seq'],\n        'type' => CHESS_EVT_BRANCH,",
+        "    \$class['fen'] = \$ask['fen'];\n    \$class['seq']++;\n    \$event = [\n        'seq' => \$class['seq'],\n        'type' => CHESS_EVT_BRANCH,",
+    ],
+    'M18 答案不走实名通道' => [
+        "    if (\$named && !\$path) {",
+        "    if (false) {",
+    ],
     '控制：一个字都不改' => [null, null],
 ];
 

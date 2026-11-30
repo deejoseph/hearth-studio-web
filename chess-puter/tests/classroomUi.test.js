@@ -1,17 +1,26 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Chess } from '../src/engine/chess.js';
-import { ClassSession } from '../src/net/classroom.js';
+import {
+  ClassSession,
+  classAdoptions,
+  classAskState,
+  classBranchLabel,
+} from '../src/net/classroom.js';
 import {
   appendToBranch,
   branchAt,
   clearBranches,
+  creditBranch,
   existingMoveAt,
   findBranch,
   getActiveBranch,
   getBranches,
   getNode,
+  isViewingBranch,
+  promoteBranch,
   pruneBranches,
+  restoreBranches,
   setActiveBranch,
 } from '../src/game/variations.js';
 
@@ -46,6 +55,20 @@ const attemptMoveSource = functionSource('attemptMove');
 const handleClassSnapshotSource = functionSource('handleClassSnapshot');
 const sendClassBranchSource = functionSource('sendClassBranch');
 const requestClassNewGameSource = functionSource('requestClassNewGame');
+const recordAnswerLineSource = functionSource('recordAnswerLine');
+const replayMainLineSource = functionSource('replayMainLine');
+const applyClassPromoteSource = functionSource('applyClassPromote');
+const branchKeySource = functionSource('branchKey');
+const classLineCreditsSource = functionSource('classLineCredits');
+const followClassAskSource = functionSource('followClassAsk');
+const releaseClassAskViewSource = functionSource('releaseClassAskView');
+const applyClassEventsSource = functionSource('applyClassEvents');
+const classNarrationSource = `${functionSource('syncClassNarration')}
+       ${functionSource('resetClassNarration')}`;
+// rebuildClass 现在要从事件表里重读"问到哪一步、谁的答案被采纳了"，测试给一份最小状态。
+const classNarrationState = `let classAskLive = null;
+       let classAdopted = new Map();
+       let classSentAnswer = null;`;
 
 if (!classCallSource || !clearAnnotationToolSource || !approveStudentSource || !rebuildClassSource || !setToolSource) {
   throw new Error('main.js 或 annotations.js 里找不到课堂回归测试所需函数');
@@ -201,6 +224,7 @@ describe('课堂棋盘操作', () => {
       'events', 'applied',
       `let classAppliedSeq = 0;
        let classSentSan = 'e4';
+       let classAdoptLedger = new Map();
        let clamped = 0;
        const fenCore = (value) => value.split(' ')[0];
        const game = {
@@ -212,10 +236,13 @@ describe('课堂棋盘操作', () => {
          },
        };
        const annotationOverlay = { applyRemote: (at, list) => applied.push([at, list]) };
-       const classSession = { events, seqSeen: () => events.length };
+       const classSession = { events, seqSeen: () => events.length, ask: null, adoptions: new Map() };
        const resetBoard = () => { fen = '${startFen}'; };
        const loadBoard = () => { throw new Error('合法走法不需要直接载入终局'); };
        const clampReview = () => { clamped++; };
+       const isViewingBranch = () => false;
+       ${classNarrationState}
+       ${classNarrationSource}
        ${rebuildClassSource}
        return {
          rebuildClass,
@@ -239,10 +266,20 @@ function makeClassReplayHarness(moves = ['e4', 'e5', 'Nf3'], events = []) {
   const game = new Chess();
   for (const san of moves) game.move(san);
   const state = { dialogs: 0, renders: 0, toasts: [] };
-  const classSession = { events, seqSeen: () => events.at(-1)?.seq ?? 0 };
+  // 提问与署名从事件表里现读，和 ClassSession 的 getter 同一份算法 —— 测试不另存状态。
+  const classSession = {
+    events,
+    seqSeen: () => events.at(-1)?.seq ?? 0,
+    isTeacher: false,
+    handRequired: true,
+    get ask() { return classAskState(events); },
+    get adoptions() { return classAdoptions(events); },
+  };
   return new Function(
     'game', 'classSession', 'state', 'branchAt', 'appendToBranch', 'existingMoveAt',
     'findBranch', 'getActiveBranch', 'getNode', 'setActiveBranch', 'clearBranches',
+    'isViewingBranch', 'getBranches', 'creditBranch', 'classBranchLabel',
+    'promoteBranch', 'restoreBranches', 'pruneBranches',
     `let reviewIndex = null;
      let classEndShown = true;
      let announcedPlies = 9;
@@ -250,6 +287,7 @@ function makeClassReplayHarness(moves = ['e4', 'e5', 'Nf3'], events = []) {
      let classAppliedSeq = 0;
      let classSentSan = null;
      let classSentBranch = null;
+     let classAdoptLedger = new Map();
      let gameOverTimer = 0;
      let gameOrigin = '';
      const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -263,25 +301,38 @@ function makeClassReplayHarness(moves = ['e4', 'e5', 'Nf3'], events = []) {
      const closeDialogs = () => { state.dialogs++; };
      const clearSelection = () => {};
      const renderAll = () => { state.renders++; };
+     const els = { srStatus: { textContent: '' } };
+     const track = () => {};
      const announceReview = () => {};
      const showToast = (text) => state.toasts.push(text);
      const boardView = { cancelDrag: () => {} };
      const annotationOverlay = { applyRemote: () => {} };
      const trackGameStart = () => {};
-     const clampReview = () => {};
      const fenCore = (fen) => fen.split(' ')[0];
      const mainSans = () => game.history().map((move) => move.san);
      const viewPlies = () => reviewIndex === null ? game.history().length : reviewIndex;
+     ${classNarrationState}
+     ${recordAnswerLineSource}
+     ${classNarrationSource}
+     ${clampReviewSource}
+     ${replayMainLineSource}
+     ${applyClassPromoteSource}
+     ${branchKeySource}
      ${enterBranchSource}
      ${recordBranchMoveSource}
+     ${followClassAskSource}
+     ${releaseClassAskViewSource}
      ${applyClassBranchSource}
      ${applyClassUndoSource}
      ${applyClassResetSource}
      ${rebuildClassSource}
+     ${applyClassEventsSource}
      return {
        applyClassBranch,
        applyClassUndo,
        applyClassReset,
+       applyClassPromote,
+       applyClassEvents,
        rebuildClass,
        state,
        getReviewIndex: () => reviewIndex,
@@ -289,11 +340,20 @@ function makeClassReplayHarness(moves = ['e4', 'e5', 'Nf3'], events = []) {
        getAnnounced: () => announcedPlies,
        getManualEnd: () => manualEnd,
        getAppliedSeq: () => classAppliedSeq,
+       getAskLive: () => classAskLive,
+       getAdopted: () => classAdopted,
+       getLedger: () => classAdoptLedger,
+       getSentAnswer: () => classSentAnswer,
+       getSentBranch: () => classSentBranch,
+       setPendingAnswer: (data) => { classSentAnswer = branchKey(data); },
+       setStatus: () => els.srStatus.textContent,
        history: () => game.history().map((move) => move.san),
      };`,
   )(
     game, classSession, state, branchAt, appendToBranch, existingMoveAt,
     findBranch, getActiveBranch, getNode, setActiveBranch, clearBranches,
+    isViewingBranch, getBranches, creditBranch, classBranchLabel,
+    promoteBranch, restoreBranches, pruneBranches,
   );
 }
 
@@ -483,6 +543,7 @@ describe('课堂悔棋、支线与重放', () => {
     const harness = new Function(
       'game', 'onMoved',
       `let mode = 'class';
+       let classAskLive = null;
        const classSession = { isTeacher: true };
        let classRequestOut = true;
        let classSentBranch = null;
@@ -684,5 +745,397 @@ describe('课堂与在线的新局入口', () => {
     expect(harness.getResets()).toBe(0);
     harness.getConfirmed().action();
     expect(harness.getResets()).toBe(1);
+  });
+});
+
+const fenAfter = (sans) => {
+  const g = new Chess();
+  for (const san of sans) g.move(san);
+  return g.fen();
+};
+
+describe('课堂答案只多一条署名支线，不动全班棋盘', () => {
+  it('实名答案记进棋谱，主线、眼位和支线视角都不动', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5']);
+    const ok = harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    expect(ok).toBe(true);
+    expect(harness.history()).toEqual(['e4', 'e5']);
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 1, moves: ['c5'], children: [], label: 'Anna', owner: 7 },
+    ]);
+    expect(getActiveBranch()).toBeNull();        // 没把全班拽进这条线
+    expect(harness.getReviewIndex()).toBeNull(); // 眼睛仍停在最后一步
+    expect(harness.state.toasts).toEqual([]);
+  });
+
+  it('两个学生交同一手，并成一条线，名字多一个', () => {
+    const harness = makeClassReplayHarness(['e4']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Bea', owner: 8 });
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 1, moves: ['c5'], children: [], label: 'Anna、Bea', owner: 7 },
+    ]);
+  });
+
+  it('自己交的答案回来只补名字，不会多出一条重复支线', () => {
+    const events = [];
+    const harness = makeClassReplayHarness(['e4'], events);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    harness.setPendingAnswer({ path: [], ply: 1, san: 'c5' });
+    events.push({ seq: 3, type: 'branch', data: { path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 } });
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(getBranches()).toHaveLength(1);
+    expect(getBranches()[0].label).toBe('Anna');
+    expect(harness.getSentAnswer()).toBeNull();
+    expect(harness.getAppliedSeq()).toBe(3);
+    expect(harness.history()).toEqual(['e4']);
+  });
+
+  it('老师在这条答案上继续拆解，续着长在实名支线上', () => {
+    const harness = makeClassReplayHarness(['e4']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    expect(harness.applyClassBranch({ path: [0], ply: 1, san: 'd4' })).toBe(true);
+    expect(getNode([0]).moves).toEqual(['c5', 'd4']);
+    expect(getNode([0]).label).toBe('Anna');
+    expect(harness.history()).toEqual(['e4']);
+  });
+});
+
+describe('提问、采纳与全班眼位', () => {
+  it('提问把眼位挪到被问的那一步，答案不动它，走子之后交还', () => {
+    const e4 = { seq: 1, type: 'move', data: { san: 'e4' } };
+    const e5 = { seq: 2, type: 'move', data: { san: 'e5' } };
+    const ask = { seq: 3, type: 'ask', data: { ply: 1, fen: fenAfter(['e4']) } };
+    // 事件表就是快照里那一份：课堂记忆每次都是从它上面重读的。
+    const events = [e4, e5];
+    const harness = makeClassReplayHarness([], events);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getReviewIndex()).toBeNull();
+
+    events.push(ask);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getAskLive()).toEqual({ ply: 1, fen: fenAfter(['e4']) });
+    expect(harness.getReviewIndex()).toBe(1);
+    expect(harness.setStatus()).toContain('老师在提问这一步');
+
+    const answer = { seq: 4, type: 'branch', data: { path: [], ply: 1, san: 'c5', named: true, label: 'Bea', owner: 8 } };
+    events.push(answer);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getReviewIndex()).toBe(1);       // 全班还看着被问的那一步
+    expect(harness.getAskLive()).not.toBeNull();
+
+    events.push({ seq: 5, type: 'move', data: { san: 'Nf3' } });
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getAskLive()).toBeNull();
+    expect(harness.getReviewIndex()).toBeNull();
+  });
+
+  it('采纳把主线缩短时，不许报成悔棋', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3', 'd6', 'Nc3']);
+    const branch = { seq: 1, type: 'branch', data: { path: [], ply: 3, san: 'Nc6', named: true, label: '小A', owner: 7 } };
+    const promote = {
+      seq: 2, type: 'promote',
+      data: { ply: 3, san: 'Nc6', label: '小A', fen_after: fenAfter(['e4', 'e5', 'Nf3', 'Nc6']) },
+    };
+    expect(harness.applyClassEvents([branch, promote])).toBe(true);
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3', 'Nc6']);
+    // 重画时 announceState 拿步数比：不对齐到新主线末尾，它就会盖一句「已悔棋」。
+    expect(harness.getAnnounced()).toBe(harness.history().length);
+    expect(harness.setStatus()).toContain('正解换了：老师采纳了 小A');
+  });
+
+  it('问在起点：一步都没走也能提问', () => {
+    const ask = { seq: 1, type: 'ask', data: { ply: 0, fen: fenAfter([]) } };
+    const events = [ask];
+    const harness = makeClassReplayHarness([], events);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getReviewIndex()).toBe(0);
+    const answer = { seq: 2, type: 'branch', data: { path: [], ply: 0, san: 'e4', named: true, label: 'Anna', owner: 7 } };
+    events.push(answer);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(getBranches()[0]).toMatchObject({ branchIndex: 0, moves: ['e4'], label: 'Anna' });
+    expect(harness.getAskLive()).toEqual({ ply: 0, fen: fenAfter([]) });
+    expect(harness.history()).toEqual([]);
+  });
+
+  it('问在末尾那一手：答案是"接下来还可以这样走"', () => {
+    const ask = { seq: 1, type: 'ask', data: { ply: 2, fen: fenAfter(['e4', 'e5']) } };
+    const events = [ask];
+    const harness = makeClassReplayHarness(['e4', 'e5'], events);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(harness.getReviewIndex()).toBe(2);
+    const answer = { seq: 2, type: 'branch', data: { path: [], ply: 2, san: 'd4', named: true, label: 'Anna', owner: 7 } };
+    events.push(answer);
+    expect(harness.applyClassEvents(events)).toBe(true);
+    expect(getBranches()[0]).toMatchObject({ branchIndex: 2, moves: ['d4'], label: 'Anna' });
+    expect(harness.history()).toEqual(['e4', 'e5']);
+  });
+
+  it('问的位置超出棋谱：这一条记不下去，报给整盘重读', () => {
+    const ask = { seq: 1, type: 'ask', data: { ply: 7, fen: fenAfter(['e4', 'e5']) } };
+    const harness = makeClassReplayHarness(['e4', 'e5'], [ask]);
+    expect(harness.applyClassEvents([ask])).toBe(false);
+    expect(harness.getReviewIndex()).toBeNull();
+  });
+
+  it('整盘重放：中途加入也停在被问的那一步', () => {
+    const events = [
+      { seq: 1, type: 'move', data: { san: 'e4' } },
+      { seq: 2, type: 'move', data: { san: 'e5' } },
+      { seq: 3, type: 'move', data: { san: 'Nf3' } },
+      { seq: 4, type: 'ask', data: { ply: 2, fen: fenAfter(['e4', 'e5']) } },
+      { seq: 5, type: 'branch', data: { path: [], ply: 2, san: 'Nc3', named: true, label: 'Anna', owner: 7 } },
+    ];
+    const harness = makeClassReplayHarness([], events);
+    harness.rebuildClass({ fen: fenAfter(['e4', 'e5', 'Nf3']) });
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3']);
+    expect(harness.getReviewIndex()).toBe(2);
+    expect(harness.getAskLive()).toEqual({ ply: 2, fen: fenAfter(['e4', 'e5']) });
+    expect([...harness.getAdopted()]).toEqual([]);
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 2, moves: ['Nc3'], children: [], label: 'Anna', owner: 7 },
+    ]);
+  });
+
+  it('采纳：答案升为主线，被顶掉的旧尾巴退回成匿名支线', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    const ok = harness.applyClassPromote({ ply: 1, san: 'c5', label: 'Anna', fen_after: fenAfter(['e4', 'c5']) });
+    expect(ok).toBe(true);
+    expect(harness.history()).toEqual(['e4', 'c5']);
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 1, moves: ['e5', 'Nf3'], children: [] },
+    ]);
+    expect([...harness.getLedger()]).toEqual([[1, { moves: ['c5'], label: 'Anna', owner: 7 }]]);
+  });
+
+  it('反悔：再采纳被顶掉的那一截，Anna 的名字跟着退回支线', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    harness.applyClassPromote({ ply: 1, san: 'c5', label: 'Anna', fen_after: fenAfter(['e4', 'c5']) });
+    const ok = harness.applyClassPromote({ ply: 1, san: 'e5', fen_after: fenAfter(['e4', 'e5', 'Nf3']) });
+    expect(ok).toBe(true);
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3']);
+    // 被顶回来的那截带着 Anna 的名字，不然老师认不出刚才讲的是哪条正解，反悔也没有入口。
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 1, moves: ['c5'], children: [], label: 'Anna', owner: 7 },
+    ]);
+    expect([...harness.getLedger()]).toEqual([]);
+  });
+
+  it('悔棋退到采纳点之前：那一条台账跟着作废', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    harness.applyClassPromote({ ply: 1, san: 'c5', label: 'Anna', fen_after: fenAfter(['e4', 'c5']) });
+    expect(harness.getLedger().size).toBe(1);
+    expect(harness.applyClassUndo({ san: 'c5' })).toBe(true);
+    expect(harness.history()).toEqual(['e4']);
+    expect([...harness.getLedger()]).toEqual([]);
+  });
+
+  it('新局把上一盘的采纳台账清掉：名字不能漏到下一盘', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    harness.applyClassPromote({ ply: 1, san: 'c5', label: 'Anna', fen_after: fenAfter(['e4', 'c5']) });
+    expect(harness.getLedger().size).toBe(1);
+    expect(harness.applyClassReset()).toBe(true);
+    expect([...harness.getLedger()]).toEqual([]);
+    expect(harness.history()).toEqual([]);
+  });
+
+  it('采纳回来的局面和端上算的不一致：支线原样退回', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5', 'Nf3']);
+    harness.applyClassBranch({ path: [], ply: 1, san: 'c5', named: true, label: 'Anna', owner: 7 });
+    const before = getBranches();
+    expect(harness.applyClassPromote({ ply: 1, san: 'c5', fen_after: fenAfter(['e4', 'e5']) })).toBe(false);
+    expect(getBranches()).toEqual(before);
+    // 台账也得跟着退回去，否则名字在这一次失败里悄悄丢了。
+    expect([...harness.getLedger()]).toEqual([]);
+  });
+
+  it('棋谱里没有那条线，采纳记不下去', () => {
+    const harness = makeClassReplayHarness(['e4', 'e5']);
+    expect(harness.applyClassPromote({ ply: 1, san: 'd5' })).toBe(false);
+    expect(harness.history()).toEqual(['e4', 'e5']);
+    expect(getBranches()).toEqual([]);
+  });
+
+  it('名字只在主线那一手还是他答的那一手时才写进棋谱', () => {
+    const credits = new Function(
+      'classAdopted', 'sans', `${classLineCreditsSource}\nreturn classLineCredits(sans);`,
+    );
+    const adopted = new Map([[1, { san: 'c5', label: 'Anna' }]]);
+    expect([...credits(adopted, ['e4', 'c5', 'Nf3'])]).toEqual([[1, 'Anna']]);
+    expect(credits(adopted, ['e4', 'e5', 'Nf3'])).toBeNull();
+    expect(credits(new Map(), ['e4', 'c5'])).toBeNull();
+  });
+});
+
+/**
+ * 学生这一端把答案交出去的那条路。判合法性必须用提问那一刻快照的局面，不能用棋盘
+ * 现在看的那一份 —— 眼睛停在主线末尾时那份就是 game 本身，在它上面走一步就把全班
+ * 的主线改了，等轮询重放回来还要多报一句"已悔棋"。
+ */
+function makeAnswerHarness({ moves = ['e4', 'e5', 'Nf3'], ask = null, canMove = true, tail = false } = {}) {
+  const game = new Chess();
+  for (const san of moves) game.move(san);
+  const live = ask ?? { ply: moves.length, fen: game.fen() };
+  const state = { sends: [], toasts: [], renders: 0, followed: 0 };
+  const api = new Function(
+    'game', 'Chess', 'state', 'live', 'canMove', 'tail',
+    'findBranch', 'branchAt', 'creditBranch', 'isViewingBranch', 'classBranchLabel',
+    `${classNarrationState}
+     let classRequestOut = false;
+     let classSentSan = null;
+     let classSentBranch = null;
+     let classSentAt = 0;
+     const CLASS_SENT_MS = 8000;
+     const account = { player: () => ({ id: 7, nickname: '  小A ' }) };
+     const classSession = { canMove, handRequired: true };
+     const clearSelection = () => {};
+     const renderAll = () => { state.renders++; };
+     const showToast = (text) => state.toasts.push(text);
+     const viewPlies = () => (tail ? 0 : game.history().length);
+     const followClassAsk = () => { state.followed++; return true; };
+     const sendClassAnswer = (san) => state.sends.push(san);
+     ${recordAnswerLineSource}
+     ${branchKeySource}
+     ${functionSource('ownAnswerCredit')}
+     ${functionSource('answerClassQuestion')}
+     classAskLive = live;
+     return {
+       answer: (from, to) => answerClassQuestion(from, to),
+       state,
+       history: () => game.history().map((move) => move.san),
+       fen: () => game.fen(),
+       getSentAnswer: () => classSentAnswer,
+     };`,
+  )(
+    game, Chess, state, live, canMove, tail,
+    findBranch, branchAt, creditBranch, isViewingBranch, classBranchLabel,
+  );
+  return { ...api, asked: live };
+}
+
+describe('学生交答案的这一手只记支线，不动主线', () => {
+  it('交出去只多一条署名支线，主线和棋盘原地不动', () => {
+    const harness = makeAnswerHarness();
+    harness.answer('b8', 'c6');
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3']);
+    expect(harness.fen()).toBe(harness.asked.fen);
+    expect(getBranches()).toEqual([
+      { path: [0], branchIndex: 3, moves: ['Nc6'], children: [], label: '小A', owner: 7 },
+    ]);
+    expect(harness.state.sends).toEqual(['Nc6']);
+    expect(harness.getSentAnswer()).toBe(JSON.stringify([[], 3, 'Nc6']));
+  });
+
+  it('第一手还悬着时不再交第二手，棋谱不会堆出两条同样的线', () => {
+    const harness = makeAnswerHarness();
+    harness.answer('b8', 'c6');
+    harness.answer('b8', 'c6');
+    expect(harness.state.sends).toEqual(['Nc6']);
+    expect(getBranches()).toHaveLength(1);
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3']);
+  });
+
+  it('答案在被问的那一步上非法，什么都不记', () => {
+    const harness = makeAnswerHarness();
+    harness.answer('h8', 'g8');
+    expect(harness.state.sends).toEqual([]);
+    expect(getBranches()).toEqual([]);
+    expect(harness.history()).toEqual(['e4', 'e5', 'Nf3']);
+    expect(harness.getSentAnswer()).toBeNull();
+  });
+
+  it('吃子的答案也只是支线，主线那一手不会被吃掉', () => {
+    const harness = makeAnswerHarness({ moves: ['e4', 'e5', 'f4'] });
+    harness.answer('e5', 'f4');
+    expect(harness.history()).toEqual(['e4', 'e5', 'f4']);
+    expect(getBranches()[0]).toMatchObject({ branchIndex: 3, moves: ['exf4'], label: '小A' });
+  });
+
+  it('还没被老师点到时不交，只提醒先举手', () => {
+    const harness = makeAnswerHarness({ canMove: false });
+    harness.answer('b8', 'c6');
+    expect(harness.state.sends).toEqual([]);
+    expect(getBranches()).toEqual([]);
+    expect(harness.state.toasts).toEqual(['先举手，老师点到你才能交这一手。']);
+  });
+
+  it('眼睛不在被提问的那一步上：先跟回去，这一手不交', () => {
+    const harness = makeAnswerHarness({ tail: true });
+    harness.answer('b8', 'c6');
+    expect(harness.state.sends).toEqual([]);
+    expect(harness.state.followed).toBe(1);
+    expect(harness.state.toasts).toEqual(['回到老师提问的那一步再交答案。']);
+    expect(getBranches()).toEqual([]);
+  });
+});
+
+describe('老师那侧的【采纳】按钮摆在哪儿', () => {
+  const offerFor = ({ mode, isTeacher, requestOut, path }) => new Function(
+    'mode', 'isTeacher', 'requestOut', 'path',
+    `const classSession = { isTeacher };
+     const classRequestOut = requestOut;
+     ${functionSource('classAdoptionOffer')}
+     return classAdoptionOffer({ path });`,
+  )(mode, isTeacher, requestOut, path);
+
+  it('顶层那条署名支线才摆，套在支线里的子变化不摆', () => {
+    expect(offerFor({ mode: 'class', isTeacher: true, requestOut: false, path: [0] })).toBe(true);
+    expect(offerFor({ mode: 'class', isTeacher: true, requestOut: false, path: [0, 1] })).toBe(false);
+  });
+
+  it('学生端和非课堂模式都摆不出来', () => {
+    expect(offerFor({ mode: 'class', isTeacher: false, requestOut: false, path: [0] })).toBe(false);
+    expect(offerFor({ mode: 'computer', isTeacher: true, requestOut: false, path: [0] })).toBe(false);
+  });
+
+  it('请求在飞时照样摆（只禁用）：加入课堂那次渲染就在这趟请求里，省掉就再也没机会画', () => {
+    expect(offerFor({ mode: 'class', isTeacher: true, requestOut: true, path: [0] })).toBe(true);
+  });
+});
+
+describe('提问挂着的时候，谁能碰这张棋盘', () => {
+  // 老师问在第 1 手之后：那张棋盘上该黑方走。
+  const ask = { ply: 1, fen: fenAfter(['e4']) };
+  const movableFor = ({ isTeacher, canMove, live, reviewIndex }) => {
+    const game = new Chess();
+    game.move('e4');
+    return new Function(
+      'Chess', 'game', 'isTeacher', 'canMove', 'live', 'reviewIndex',
+      `let mode = 'class';
+       let classUiState = isTeacher ? 'teaching' : 'spectating';
+       let classSession = { isTeacher, canMove };
+       let classAskLive = live;
+       let classSentSan = null;
+       let archiveContext = null;
+       let tacticsMode = false;
+       let analyzing = false;
+       const gameFinished = () => false;
+       const branchingEnabled = () => true;
+       const reviewing = () => reviewIndex !== null;
+       const viewPlies = () => (reviewIndex === null ? game.history().length : reviewIndex);
+       const shownPosition = () => new Chess(live ? live.fen : game.fen());
+       ${functionSource('movableColorNow')}
+       return movableColorNow();`,
+    )(Chess, game, isTeacher, canMove, live, reviewIndex);
+  };
+
+  it('点到的学生能在被问的那一步把答案走出来', () => {
+    expect(movableFor({ isTeacher: false, canMove: true, live: ask, reviewIndex: 1 })).toBe('b');
+  });
+
+  it('没点到的学生还是碰不了', () => {
+    expect(movableFor({ isTeacher: false, canMove: false, live: ask, reviewIndex: 1 })).toBe(null);
+  });
+
+  it('没提问挂着的时候，旧局面仍然只是一张照片', () => {
+    expect(movableFor({ isTeacher: false, canMove: true, live: null, reviewIndex: 1 })).toBe(null);
+  });
+
+  it('老师在被问的那一步照样能拆', () => {
+    expect(movableFor({ isTeacher: true, canMove: true, live: ask, reviewIndex: 1 })).toBe('b');
   });
 });

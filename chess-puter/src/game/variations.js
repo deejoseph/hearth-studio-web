@@ -14,8 +14,26 @@
  * 只在内存里，随新一盘棋清空。
  */
 
-/** @typedef {{ branchIndex: number, moves: string[], children: Branch[] }} Branch */
+/** @typedef {{ branchIndex: number, moves: string[], children: Branch[], label?: string, owner?: number }} Branch */
 /** @typedef {number[]} Path 从主线数下来的下标链，[] 表示主线本身 */
+/** @typedef {{ label?: string, owner?: number | null }} Credit 课堂上这条线是谁演示的 */
+
+const LABEL_MAX = 8;
+
+/**
+ * 署名合并：第一个人是 owner，交出同样答案的人并进 label，最多八个名字。
+ * 和 chess_class_branch_credit 同一套口径。
+ */
+function creditInto(node, credit) {
+  const name = String(credit?.label ?? '').trim();
+  if (credit && credit.owner != null && node.owner == null) node.owner = credit.owner;
+  if (!name) return node;
+  const names = node.label ?? '';
+  const list = names === '' ? [] : names.split('、');
+  if (!list.includes(name)) list.push(name);
+  node.label = list.slice(0, LABEL_MAX).join('、');
+  return node;
+}
 
 /** @type {Branch[]} */
 let mainChildren = [];
@@ -40,12 +58,15 @@ function resolve(path) {
 }
 
 function clone(node, path) {
-  return {
+  const copy = {
     path: [...path],
     branchIndex: node.branchIndex,
     moves: [...node.moves],
     children: node.children.map((child, i) => clone(child, [...path, i])),
   };
+  if (node.label) copy.label = node.label;
+  if (node.owner != null) copy.owner = node.owner;
+  return copy;
 }
 
 /** 带 path 的支线树：界面点哪条线要拿这个。主线没有节点，所以 path 为空。 */
@@ -120,13 +141,13 @@ export function findBranch(path, ply, san) {
 }
 
 /** 在支线的第 ply 手处改走 `san`，生成一条挂在它下面（或同级）的支线。返回新 path。 */
-export function branchAt(path, ply, san) {
+export function branchAt(path, ply, san, credit = null) {
   const slot = slotFor(path, ply);
   if (!slot || !san) return null;
   const ownerLine = slot.owner.length === 0 ? null : resolve(slot.owner)?.moves;
   if (ownerLine && slot.branchIndex >= ownerLine.length) return null;
   if (slot.owner.length === 0 && !Number.isInteger(slot.branchIndex)) return null;
-  slot.list.push({ branchIndex: slot.branchIndex, moves: [san], children: [] });
+  slot.list.push(creditInto({ branchIndex: slot.branchIndex, moves: [san], children: [] }, credit));
   return [...slot.owner, slot.list.length - 1];
 }
 
@@ -136,6 +157,70 @@ export function appendToBranch(path, san) {
   if (!node || !san) return -1;
   node.moves.push(san);
   return node.moves.length;
+}
+
+/** 把署名并进已经存在的那条支线（课堂上第二个人交出同样的答案）。 */
+export function creditBranch(path, credit) {
+  const node = resolve(path);
+  if (!node) return false;
+  creditInto(node, credit);
+  return true;
+}
+
+/**
+ * 两条线从同一个位置数下来，重叠的那一段是否一致（见 chess_class_lines_agree）。
+ * 只比公共长度：采纳之后老师又往下讲了几手，被顶回来的还是那条线。
+ */
+function linesAgree(a, b) {
+  const limit = Math.min(a.length, b.length);
+  if (!limit) return false;
+  for (let i = 0; i < limit; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * 采纳：把顶层那条支线接进主线，返回新的主线走法表（null = 没这条线）。
+ *
+ * 定位靠"分歧点 + 首手"而不是数组下标，被顶掉的那一截整段降为支线留着 ——
+ * 再采纳那一条就退回去，所以老师点错了能反悔。和 chess_class_branch_promote 同一套。
+ *
+ * @param {string[]} mainSans 现在的主线
+ * @param {Map<number, {moves: string[], label: string, owner?: number}>} adopted
+ *   「分歧点 -> 上次在这里采纳的是谁的哪条线」台账，由调用方按事件顺序持有。
+ *   这里就地改它：先读（被顶回来的那截带走上一个名字），再写（记下这一次采纳）。
+ *   没有这本台账，换回去之后那条线就成了无名的，老师认不出、也没法再采纳回来。
+ */
+export function promoteBranch(mainSans, ply, san, adopted) {
+  if (!Array.isArray(mainSans)) return null;
+  if (!(adopted instanceof Map)) return null;
+  if (!Number.isInteger(ply) || ply < 0 || ply > mainSans.length) return null;
+  if (typeof san !== 'string' || !san) return null;
+  const found = mainChildren.findIndex(
+    (node) => node.branchIndex === ply && node.moves[0] === san,
+  );
+  if (found < 0) return null;
+  const [node] = mainChildren.splice(found, 1);
+  const old = mainSans.slice(ply);
+  const main = [...mainSans.slice(0, ply), ...node.moves];
+  const limit = Math.min(old.length, node.moves.length);
+  let shared = 0;
+  while (shared < limit && old[shared] === node.moves[shared]) shared++;
+  const tail = old.slice(shared);
+  if (tail.length) {
+    const start = ply + shared;
+    let branch = { branchIndex: start, moves: tail, children: [] };
+    const prior = adopted.get(start);
+    if (prior && linesAgree(tail, prior.moves)) branch = creditInto(branch, prior);
+    mainChildren.push(branch);
+  }
+  const label = String(node.label ?? '').trim();
+  if (label === '') adopted.delete(ply);
+  else adopted.set(ply, { moves: [...node.moves], label, owner: node.owner ?? null });
+  for (const child of node.children ?? []) {
+    mainChildren.push({ ...child, branchIndex: ply + (child.branchIndex | 0) });
+  }
+  if (active) active = null;
+  return main;
 }
 
 /**
@@ -209,7 +294,7 @@ export function restoreBranches(branches) {
   if (!Array.isArray(branches)) return;
   for (const branch of branches) {
     if (!branch || !Array.isArray(branch.moves) || !branch.moves.length) continue;
-    const path = branchAt([], branch.branchIndex, branch.moves[0]);
+    const path = branchAt([], branch.branchIndex, branch.moves[0], branchCredit(branch));
     if (!path) continue;
     for (const san of branch.moves.slice(1)) appendToBranch(path, san);
     restoreChildren(path, branch.children);
@@ -220,11 +305,16 @@ function restoreChildren(parentPath, children) {
   if (!Array.isArray(children)) return;
   for (const child of children) {
     if (!child || !Array.isArray(child.moves) || !child.moves.length) continue;
-    const path = branchAt(parentPath, child.branchIndex, child.moves[0]);
+    const path = branchAt(parentPath, child.branchIndex, child.moves[0], branchCredit(child));
     if (!path) continue;
     for (const san of child.moves.slice(1)) appendToBranch(path, san);
     restoreChildren(path, child.children);
   }
+}
+
+function branchCredit(node) {
+  if (!node.label && node.owner == null) return null;
+  return { label: node.label ?? '', owner: node.owner ?? null };
 }
 
 export function clearBranches() {

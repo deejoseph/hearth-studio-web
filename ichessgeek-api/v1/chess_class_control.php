@@ -1,7 +1,7 @@
 <?php
 /**
- * 课堂控制。POST JSON: {code, action: "branch"|"undo"|"reset", data}
- * 只有老师能操作；分支和悔棋都作为事件同步给全班。
+ * 课堂控制。POST JSON: {code, action: "branch"|"undo"|"reset"|"ask"|"promote", data}
+ * 只有老师能操作；分支、提问、采纳都作为事件同步给全班。
  */
 require_once __DIR__ . '/chess_guard.php';
 require_once __DIR__ . '/chess_class_core.php';
@@ -14,7 +14,8 @@ try {
     $code = chess_class_norm_code($body['code'] ?? '');
     if ($code === '') chess_err('bad_class_code');
     $action = (string) ($body['action'] ?? '');
-    if (!in_array($action, [CHESS_EVT_BRANCH, CHESS_EVT_UNDO, CHESS_EVT_RESET], true)) {
+    if (!in_array($action,
+        [CHESS_EVT_BRANCH, CHESS_EVT_UNDO, CHESS_EVT_RESET, CHESS_EVT_ASK, CHESS_EVT_PROMOTE], true)) {
         chess_err('bad_action');
     }
     $data = $body['data'] ?? [];

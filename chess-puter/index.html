@@ -290,7 +290,7 @@
           <section class="pgn-sheet hidden" id="pgn-sheet" aria-label="棋谱：主线与支线">
             <div class="pgn-head">
               <h2 class="pgn-title">棋谱</h2>
-              <p class="pgn-note">括号里是当时另走过的一条线，点一下就能跳过去。</p>
+              <p class="pgn-note" id="pgn-note">括号里是当时另走过的一条线，点一下就能跳过去。</p>
             </div>
             <div class="pgn-body" id="pgn-body"></div>
           </section>
@@ -416,6 +416,11 @@
             <div class="online-section hidden" id="class-active">
               <h2 class="card-title">课堂码：<span id="class-code-display"></span></h2>
               <p class="online-note" id="class-mode-note">单人课堂：无需举手，白黑双方都可以直接走。</p>
+              <!-- 提问不改主线：它只是让全班一起看着被问的那一步，等学生把答案交成
+                   一条署名支线。所以这里没有开关棋盘的按钮，走法区那一条线照旧。 -->
+              <button class="btn btn-ghost btn-block" id="class-ask-btn" type="button">
+                <i data-lucide="message-square"></i><span id="class-ask-label">问这一步</span>
+              </button>
               <div id="class-students" class="class-students"></div>
               <button class="btn btn-ghost btn-block" id="class-leave-btn" type="button">离开课堂</button>
             </div>

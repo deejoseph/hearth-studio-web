@@ -6,7 +6,9 @@
  * hands to request a one-move turn. All state syncs via short polling,
  * same transport as the 1v1 room system.
  *
- * Events are typed: 'move', 'annotation', 'hand', 'approve', 'branch', 'undo', 'reset'.
+ * Events are typed: 'move', 'annotation', 'hand', 'approve', 'branch', 'undo',
+ * 'reset', plus the classroom Q&A pair 'ask' and 'promote'. A student's answer
+ * comes back as a named top-level 'branch' — the shared board does not move.
  * The poll payload carries the full class state + new events since cursor.
  */
 
@@ -43,6 +45,57 @@ export function makeClassApi({ fetchImpl } = {}) {
     attendance: (code) =>
       call(`chess_class_attendance.php?code=${encodeURIComponent(code)}`, { method: 'GET', fetchImpl }),
   };
+}
+
+/**
+ * 支线上署的名字，清洗口径和 chess_class_branch_label 一样（控制字符换成空格、空白
+ * 并成一格、超过 24 字算没有）。交答案的那一端会先在本地画一条署名支线，名字得按
+ * 同一套规则洗过，否则服务端回来那一份和已经写在棋谱上的对不上。
+ */
+export function classBranchLabel(raw) {
+  const squeezed = String(raw ?? '')
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return [...squeezed].length > 24 ? '' : squeezed;
+}
+
+/**
+ * 当前生效的提问：老师最后一次的 ask，且从那次之后主线没被动过。
+ * 走子 / 悔棋 / 采纳 / 新局让问题失效，分支（含学生的实名答案）、标注、举手不让。
+ * 和 chess_class_ask_state 同一套口径 —— 两边都从事件表里读，服务端不再单发一份状态。
+ */
+export function classAskState(events) {
+  let ask = null;
+  for (const event of events ?? []) {
+    if (event.type === 'ask') {
+      const fen = String(event.data?.fen ?? '');
+      const ply = event.data?.ply;
+      ask = Number.isInteger(ply) && ply >= 0 && fen !== '' ? { ply, fen } : null;
+    } else if (['move', 'undo', 'reset', 'promote'].includes(event.type)) {
+      ask = null;
+    }
+  }
+  return ask;
+}
+
+/**
+ * 采纳上主线的署名：ply -> {san, label}，同一位置以最后一次采纳为准。
+ * 空名字（把原来那一截采纳回去）等于把这个位置的名字撤掉。
+ * 显示前还要拿 `san` 和主线那一手比一次，对不上就不写 —— 主线可能已经被改走了。
+ */
+export function classAdoptions(events) {
+  const byPly = new Map();
+  for (const event of events ?? []) {
+    if (event.type !== 'promote') continue;
+    const ply = event.data?.ply;
+    const san = String(event.data?.san ?? '');
+    if (!Number.isInteger(ply) || ply < 0 || !san) continue;
+    const label = String(event.data?.label ?? '').trim();
+    if (label === '') byPly.delete(ply);
+    else byPly.set(ply, { san, label });
+  }
+  return byPly;
 }
 
 export class ClassSession {
@@ -90,6 +143,16 @@ export class ClassSession {
 
   get raisedHands() {
     return this.members.filter((m) => m.hand === 'raised');
+  }
+
+  /** 现在生效的提问（服务端不单独下发，两边都从事件表里读同一条规则）。 */
+  get ask() {
+    return classAskState(this.events);
+  }
+
+  /** 主线各位置上"谁被采纳"的署名，ply -> {san, label}。 */
+  get adoptions() {
+    return classAdoptions(this.events);
   }
 
   get open() {
