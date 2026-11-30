@@ -12,6 +12,7 @@ import {
   getCoachComplaints,
   decideCoachComplaint,
   restoreCoachQualification,
+  resendCoachVerification,
 } from "../api/coachAdmin.js";
 
 const USER_FILTERS = [
@@ -19,6 +20,7 @@ const USER_FILTERS = [
   { key: "coach", label: "教练" },
   { key: "student", label: "课堂学员" },
   { key: "pref", label: "找教练偏好" },
+  { key: "pending", label: "待验证" },
 ];
 
 const USER_LEVEL_TEXT = {
@@ -422,7 +424,7 @@ const COACH_USER_CSV_HEADERS = [
   "教练头衔", "教练 Elo", "教龄（年）", "一句话简介", "授课方向", "每小时费率（元）", "授课语言", "可上课时段",
   "找教练偏好基础", "学习目标", "上课方式", "偏好授课语言", "偏好时段", "偏好时区",
   "预算下限（元）", "预算上限（元）", "允许教练联系", "偏好自我介绍", "详细时间说明", "偏好更新时间",
-  "开课数", "教过学员数", "参加课堂数", "最近入课时间",
+  "开课数", "教过学员数", "参加课堂数", "最近入课时间", "邮箱状态", "验证到期时间",
 ];
 
 function coachUserCsvRow(user) {
@@ -464,6 +466,8 @@ function coachUserCsvRow(user) {
     activity.students_taught ?? 0,
     activity.classes_attended ?? 0,
     activity.last_class_at || "",
+    user.verified === false ? "待验证" : "已验证",
+    user.verify_expires || "",
   ];
 }
 
@@ -480,8 +484,9 @@ function downloadCoachUsersCsv(users) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function UserRow({ user, role }) {
+function UserRow({ user, role, onResend, resendBusy, resendNotice }) {
   const profile = user.profile || {};
+  const pending = role === "pending";
   const learning = user.learning || {};
   const preference = user.coach_preference || null;
   const activity = user.activity || {};
@@ -515,6 +520,7 @@ function UserRow({ user, role }) {
         <span className="coa-date">注册 {formatDate(user.joined_at)}</span>
       </div>
       <div className="coa-user-badges" aria-label="用户身份">
+        {pending && <span className="coa-badge coa-badge-pending">邮箱待验证</span>}
         {user.is_admin && <span className="coa-badge coa-badge-approved">管理员</span>}
         {user.coach_status === "active" && <span className="coa-badge coa-badge-approved">现任教练</span>}
         {user.coach_status === "revoked" && <span className="coa-badge coa-badge-rejected">教练资格已撤销</span>}
@@ -529,7 +535,28 @@ function UserRow({ user, role }) {
       </div>
       <p className="coa-meta">
         等级分 {user.rating ?? "未设置"} · 最近活跃 {user.last_seen_at ? formatDateTime(user.last_seen_at) : "尚未活跃"}
+        {pending && ` · 验证链接${user.verify_expires ? `有效至 ${formatDateTime(user.verify_expires)}` : "尚未生成"}`}
       </p>
+      {pending && (
+        <div className="coa-user-details">
+          <p>账号已保存，但邮箱还未确认。代发只会更换验证链接，不会直接标记为已验证。</p>
+          <div className="coa-actions">
+            <button
+              type="button"
+              className="coa-btn"
+              disabled={resendBusy}
+              onClick={() => onResend(user)}
+            >
+              {resendBusy ? "发送中…" : "代发验证邮件"}
+            </button>
+          </div>
+          {resendNotice && (
+            <p className={resendNotice.ok ? "coa-restored" : "gb-error"} role="status">
+              {resendNotice.text}
+            </p>
+          )}
+        </div>
+      )}
       {showCoach && (
         <div className="coa-user-details">
           <p><strong>教练资料</strong>{profile.tagline || "尚未填写一句话简介"}</p>
@@ -576,6 +603,8 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [resendBusyId, setResendBusyId] = useState(null);
+  const [resendNotice, setResendNotice] = useState(null);
   const [error, setError] = useState("");
   const requestRef = useRef(0);
   const abortRef = useRef(null);
@@ -627,6 +656,33 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
     }
   };
 
+  const resendVerification = async (user) => {
+    if (resendBusyId !== null) return;
+    setResendBusyId(user.id);
+    setResendNotice(null);
+    setError("");
+    try {
+      const reply = await resendCoachVerification(user.id);
+      setResendNotice({ id: user.id, ok: true, text: reply?.message || "验证邮件已代发" });
+      if (reply?.verify_expires) {
+        setData((current) => current && ({
+          ...current,
+          users: current.users.map((item) => item.id === user.id
+            ? { ...item, verify_expires: reply.verify_expires }
+            : item),
+        }));
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        onExpire("登录状态已失效，请重新登录");
+        return;
+      }
+      setResendNotice({ id: user.id, ok: false, text: errorText(err) });
+    } finally {
+      setResendBusyId(null);
+    }
+  };
+
   const counts = data?.counts || {};
   const hasStats = data !== null;
   const users = Array.isArray(data?.users) ? data.users : [];
@@ -642,7 +698,7 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
     <section className="gb-messages coa-users" aria-labelledby="coa-users-title" aria-busy={loading}>
       <h2 id="coa-users-title" className="gb-section-title">真实用户与学员</h2>
       <p className="gba-hint">
-        只统计已确认邮箱的账号；教练和学员身份可以重叠。预约、偏好和待审申请不算真实课堂经历。
+        真实用户只统计已确认邮箱的账号；待验证账号单独列出。教练和学员身份可以重叠，预约、偏好和待审申请不算课堂经历。
       </p>
       <div className="coa-user-stats">
         {cards.map(([label, value, hint]) => (
@@ -656,8 +712,8 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
       <p className="coa-summary">
         {hasStats ? (
           <>
-            累计注册 {counts.registered ?? 0} 个账号，其中 {counts.joined_30d ?? 0} 个是近 30 日新注册；
-            已撤销教练 {counts.revoked_coaches ?? 0} 人。
+            累计注册 {counts.registered ?? 0} 个账号，其中 {counts.joined_all_30d ?? 0} 个是近 30 日新注册；
+            待验证 {counts.pending_verification ?? 0} 人，已撤销教练 {counts.revoked_coaches ?? 0} 人。
             {" "}
           </>
         ) : "统计暂不可用，请刷新重试。"}
@@ -674,6 +730,19 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
         >
           查看填过找教练偏好的 {hasStats ? (counts.with_preferences ?? 0) : "—"} 人
         </button>
+        <button
+          type="button"
+          className="coa-summary-link"
+          disabled={!hasStats}
+          onClick={() => {
+            setRole("pending");
+            setQuery("");
+            setAppliedQuery("");
+            setPage(1);
+          }}
+        >
+          查看待验证的 {hasStats ? (counts.pending_verification ?? 0) : "—"} 人
+        </button>
       </p>
 
       <div className="coa-filters" role="group" aria-label="用户类型筛选">
@@ -684,7 +753,7 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
             className={role === item.key ? "coa-tab coa-tab-on" : "coa-tab"}
             aria-pressed={role === item.key}
             disabled={loading}
-            onClick={() => { setRole(item.key); setPage(1); }}
+            onClick={() => { setRole(item.key); setResendNotice(null); setPage(1); }}
           >
             {item.label}
           </button>
@@ -744,7 +813,16 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
         <div className="gb-empty"><span className="gb-empty-icon" aria-hidden="true">📭</span><p>{appliedQuery ? "没有匹配的用户。" : "这一类还没有用户。"}</p></div>
       ) : (
         <div className="gb-list">
-          {users.map((user) => <UserRow key={user.id} user={user} role={role} />)}
+          {users.map((user) => (
+            <UserRow
+              key={user.id}
+              user={user}
+              role={role}
+              onResend={resendVerification}
+              resendBusy={resendBusyId !== null}
+              resendNotice={resendNotice?.id === user.id ? resendNotice : null}
+            />
+          ))}
         </div>
       )}
 

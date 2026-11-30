@@ -1,6 +1,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { getCoachUsers } from "./coachAdmin.js";
+import { getCoachUsers, resendCoachVerification } from "./coachAdmin.js";
 
 const originalFetch = globalThis.fetch;
 
@@ -58,4 +58,33 @@ test("空关键词不放进查询串", async () => {
   await getCoachUsers();
 
   assert.equal(url, "/api/v1/coach_admin_users.php?role=all&page=1&per_page=20");
+});
+
+test("待验证账号使用独立角色筛选", async () => {
+  let url;
+  globalThis.fetch = async (value) => {
+    url = value;
+    return new Response(JSON.stringify({ success: true, users: [] }), { status: 200 });
+  };
+
+  await getCoachUsers({ role: "pending" });
+
+  assert.equal(url, "/api/v1/coach_admin_users.php?role=pending&page=1&per_page=20");
+});
+
+test("管理员代发只提交用户编号和浏览器会话", async () => {
+  let request;
+  globalThis.fetch = async (url, init) => {
+    request = { url, init };
+    return new Response(JSON.stringify({ success: true, player_id: 7 }), { status: 200 });
+  };
+
+  const reply = await resendCoachVerification(7);
+
+  assert.equal(request.url, "/api/v1/coach_admin_resend_verify.php");
+  assert.equal(request.init.method, "POST");
+  assert.equal(request.init.credentials, "same-origin");
+  assert.equal(request.init.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(request.init.body), { player_id: 7 });
+  assert.equal(reply.player_id, 7);
 });

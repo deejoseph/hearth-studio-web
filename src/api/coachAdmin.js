@@ -7,6 +7,7 @@ const APP_DECIDE_URL = "/api/v1/coach_admin_decide.php";
 const COMPLAINTS_URL = "/api/v1/coach_admin_complaints.php";
 const COMPLAINT_DECIDE_URL = "/api/v1/coach_admin_complaint_decide.php";
 const RESTORE_URL = "/api/v1/coach_admin_restore.php";
+const RESEND_VERIFY_URL = "/api/v1/coach_admin_resend_verify.php";
 
 export function getCoachAdminSession(options) {
   return apiGet(AUTH_URL, options);
@@ -78,4 +79,8 @@ export function decideCoachComplaint({ complaintId, action, publicText, severity
 
 export function restoreCoachQualification({ coachId, reason }) {
   return apiPost(RESTORE_URL, { coach_id: coachId, reason });
+}
+
+export function resendCoachVerification(playerId) {
+  return apiPost(RESEND_VERIFY_URL, { player_id: playerId });
 }

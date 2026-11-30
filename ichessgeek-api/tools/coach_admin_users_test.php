@@ -15,7 +15,7 @@ $assert = static function ($condition, $label) use (&$checks, &$failures) {
 
 $assert(coach_admin_user_role('') === 'all', '空角色默认查全部真实用户');
 $assert(coach_admin_user_role(' COACH ') === 'coach', '角色去除首尾空白并忽略大小写');
-foreach (['all', 'coach', 'student', 'pref'] as $role) {
+foreach (['all', 'coach', 'student', 'pref', 'pending'] as $role) {
     $assert(coach_admin_user_role($role) === $role, "接受角色 {$role}");
 }
 try {
@@ -46,10 +46,16 @@ $assert(strpos($studentWhere, "cm.role = 'student'") !== false
 [$prefWhere] = coach_admin_user_filters('pref', '');
 $assert(strpos($prefWhere, 'pref.player_id IS NOT NULL') !== false,
     '偏好名单只含确实填写过找教练偏好的真实用户');
+[$pendingWhere] = coach_admin_user_filters('pending', '');
+$assert($pendingWhere === 'p.verified_at IS NULL', '待验证名单只含未确认邮箱账号');
+[$pendingSearchWhere, $pendingTypes, $pendingParams] = coach_admin_user_filters('pending', '7');
+$assert(strpos($pendingSearchWhere, 'p.verified_at IS NULL') !== false
+    && $pendingTypes === 'sss' && $pendingParams === ['%7%', '%7%', '7'], '待验证搜索同样参数绑定');
 
 $raw = [
     'id' => '7', 'nickname' => '青瓷', 'email' => 'q@example.com', 'rating' => '0',
     'created_at' => '2026-11-01 10:00:00', 'last_seen_at' => null,
+    'verified_at' => null, 'verify_expires' => '2026-12-02 10:00:00',
     'is_admin' => '1', 'coach_status' => 'revoked', 'application_status' => 'approved',
     'title' => '教练', 'elo' => null, 'years' => '3', 'tagline' => '耐心讲解',
     'teaching_focus' => '开局', 'hourly_rate_cny' => '0', 'language' => 'zh', 'slots' => 'weekend',
@@ -69,6 +75,10 @@ $assert(strpos($encoded, 'must-not-leak') === false && strpos($encoded, 'passwor
 $assert(coach_admin_user_public(['id' => 1, 'coach_status' => 'unexpected'])['coach_status'] === 'none',
     '未知教练状态降为 none');
 $assert($public['coach_preference'] === null, '没有偏好记录时返回 null');
+$assert($public['verified'] === false && $public['verify_expires'] === '2026-12-02 10:00:00',
+    '待验证状态与到期时间供后台展示和代发使用');
+$assert(coach_admin_user_public(['id' => 1, 'verified_at' => '2026-11-30 09:00:00'])['verified'] === true,
+    '已确认邮箱输出 verified=true');
 
 $preferenceRow = array_merge($raw, [
     'pref_player_id' => '7', 'pref_level' => 'zero', 'pref_goals' => 'basics,tactics',
@@ -92,10 +102,12 @@ $assert(coach_admin_user_preference(['pref_player_id' => 7, 'pref_goals' => ''])
     '空多选字段返回空数组');
 
 $counts = coach_admin_user_counts([
-    'registered' => '10', 'verified' => '8', 'active_30d' => '3', 'joined_30d' => '2',
+    'registered' => '10', 'verified' => '8', 'pending_verification' => '2',
+    'active_30d' => '3', 'joined_30d' => '2', 'joined_all_30d' => '4',
     'coaches' => '1', 'revoked_coaches' => '1', 'students' => '4', 'with_preferences' => '5',
 ]);
-$assert($counts === ['registered' => 10, 'verified' => 8, 'active_30d' => 3, 'joined_30d' => 2,
+$assert($counts === ['registered' => 10, 'verified' => 8, 'pending_verification' => 2,
+    'active_30d' => 3, 'joined_30d' => 2, 'joined_all_30d' => 4,
     'coaches' => 1, 'revoked_coaches' => 1, 'students' => 4, 'with_preferences' => 5], '统计字段完整且转为整数');
 
 $endpoint = (string) file_get_contents(__DIR__ . '/../v1/coach_admin_users.php');
@@ -107,6 +119,27 @@ $assert($methodAt !== false && $authAt !== false && $dbAt !== false
 $assert(strpos($endpoint, 'gb_require_admin()') === false, '用户邮箱名录不接受接口密钥通道');
 $assert(strpos($endpoint, "'success' => true") !== false && strpos($endpoint, "'pagination'") !== false,
     '端点返回成功标志与分页信息');
+
+$resendEndpoint = (string) file_get_contents(__DIR__ . '/../v1/coach_admin_resend_verify.php');
+$resendMethodAt = strpos($resendEndpoint, 'gb_require_post()');
+$resendDbAt = strpos($resendEndpoint, 'chess_db()');
+$resendAuthAt = strpos($resendEndpoint, 'gb_start_admin_session($conn)');
+$assert($resendMethodAt !== false && $resendDbAt !== false && $resendAuthAt !== false
+    && $resendMethodAt < $resendDbAt && $resendDbAt < $resendAuthAt, '代发先判 POST，再连接数据库回查管理员会话');
+$assert(strpos($resendEndpoint, 'gb_require_admin()') === false, '代发不接受接口密钥通道');
+$assert(strpos($resendEndpoint, "stripos(\$type, 'application/json')") !== false,
+    '代发只收 JSON，挡住跨站表单触发');
+$assert(strpos($resendEndpoint, "SELECT id, email, nickname, verified_at FROM chess_players WHERE id = ?") !== false
+    && strpos($resendEndpoint, "\$stmt->bind_param('i', \$playerId)") !== false,
+    '代发只按用户编号读取必要字段，不接受邮箱或密码');
+$assert(strpos($resendEndpoint, "if (\$player['verified_at'] !== null)") !== false
+    && strpos($resendEndpoint, "'admin_verify'") !== false
+    && strpos($resendEndpoint, "'verify_one:' . \$playerId") !== false, '代发拒绝已验证账号并限流');
+$assert(strpos($resendEndpoint, 'chess_new_token()') !== false
+    && strpos($resendEndpoint, 'chess_send_verification(') !== false, '代发复用令牌轮换与统一发信');
+$assert(strpos($resendEndpoint, 'verified_at = NOW()') === false
+    && strpos($resendEndpoint, 'UPDATE verified_at') === false
+    && strpos($resendEndpoint, "'token' =>") === false, '代发不跳过邮箱验证，也不返回令牌');
 
 $core = (string) file_get_contents(__DIR__ . '/../v1/coach_admin_users_core.php');
 $assert(strpos($core, 'SELECT p.*') === false && strpos($core, 'password_hash') === false

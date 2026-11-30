@@ -1,12 +1,12 @@
 <?php
 
-const COACH_ADMIN_USER_ROLES = ['all', 'coach', 'student', 'pref'];
+const COACH_ADMIN_USER_ROLES = ['all', 'coach', 'student', 'pref', 'pending'];
 
 function coach_admin_user_role($value) {
     $role = strtolower(trim((string) $value));
     if ($role === '') return 'all';
     if (!in_array($role, COACH_ADMIN_USER_ROLES, true)) {
-        throw new InvalidArgumentException('角色只能是 all / coach / student / pref');
+        throw new InvalidArgumentException('角色只能是 all / coach / student / pref / pending');
     }
     return $role;
 }
@@ -68,6 +68,8 @@ function coach_admin_user_public(array $row) {
         'rating' => coach_admin_user_int($row['rating'] ?? null),
         'joined_at' => $row['created_at'] ?? null,
         'last_seen_at' => $row['last_seen_at'] ?? null,
+        'verified' => isset($row['verified_at']) && $row['verified_at'] !== null,
+        'verify_expires' => $row['verify_expires'] ?? null,
         'is_admin' => (bool) ($row['is_admin'] ?? false),
         'coach_status' => $coachStatus,
         'application_status' => $row['application_status'] ?? null,
@@ -97,7 +99,7 @@ function coach_admin_user_public(array $row) {
 }
 
 function coach_admin_user_counts(array $row) {
-    $keys = ['registered', 'verified', 'active_30d', 'joined_30d', 'coaches', 'revoked_coaches', 'students', 'with_preferences'];
+    $keys = ['registered', 'verified', 'pending_verification', 'active_30d', 'joined_30d', 'joined_all_30d', 'coaches', 'revoked_coaches', 'students', 'with_preferences'];
     $counts = [];
     foreach ($keys as $key) $counts[$key] = (int) ($row[$key] ?? 0);
     return $counts;
@@ -107,10 +109,13 @@ function coach_admin_user_stats($conn) {
     $sql = "SELECT
         (SELECT COUNT(*) FROM chess_players) AS registered,
         (SELECT COUNT(*) FROM chess_players WHERE verified_at IS NOT NULL) AS verified,
+        (SELECT COUNT(*) FROM chess_players WHERE verified_at IS NULL) AS pending_verification,
         (SELECT COUNT(*) FROM chess_players WHERE verified_at IS NOT NULL
             AND last_seen_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS active_30d,
         (SELECT COUNT(*) FROM chess_players WHERE verified_at IS NOT NULL
             AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS joined_30d,
+        (SELECT COUNT(*) FROM chess_players
+            WHERE created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)) AS joined_all_30d,
         (SELECT COUNT(*) FROM chess_players p
             LEFT JOIN chess_coach_apps a ON a.player_id = p.id
             LEFT JOIN chess_coach_standing s ON s.player_id = p.id
@@ -140,7 +145,7 @@ function coach_admin_user_stats($conn) {
 }
 
 function coach_admin_user_filters($role, $query) {
-    $where = ['p.verified_at IS NOT NULL'];
+    $where = [$role === 'pending' ? 'p.verified_at IS NULL' : 'p.verified_at IS NOT NULL'];
     $types = '';
     $params = [];
     if ($role === 'coach') {
@@ -181,6 +186,7 @@ function coach_admin_user_rows($conn, $role, $query, $page, $perPage) {
     $params[] = ($page - 1) * $perPage;
     $types .= 'ii';
     $stmt = $conn->prepare("SELECT p.id, p.nickname, p.email, p.rating, p.created_at, p.last_seen_at,
+            p.verified_at, p.verify_expires,
             a.status AS application_status,
             ad.id IS NOT NULL AS is_admin,
             CASE
