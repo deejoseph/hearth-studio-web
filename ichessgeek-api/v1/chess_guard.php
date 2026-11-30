@@ -1156,6 +1156,15 @@ function chess_class_schema($conn) {
         UNIQUE KEY uq_class_seq (class_id, seq),
         INDEX idx_class_events (class_id, seq)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_class_attendance (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        class_id INT NOT NULL,
+        player_id INT NOT NULL,
+        joined_at DATETIME NOT NULL,
+        left_at DATETIME NULL,
+        INDEX idx_class_attendance_player (class_id, player_id, id),
+        INDEX idx_class_attendance_open (class_id, left_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     // 作业独立于事件表：课堂 reset 会截断事件，但不能把已布置的作业弄丢。
     $conn->query("CREATE TABLE IF NOT EXISTS chess_class_homework (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1175,6 +1184,18 @@ function chess_class_schema($conn) {
         updated_at DATETIME NOT NULL,
         PRIMARY KEY (homework_id, player_id, problem_index),
         INDEX idx_homework_player (homework_id, player_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_class_homework_attempts (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        homework_id INT NOT NULL,
+        player_id INT NOT NULL,
+        problem_index INT NOT NULL,
+        move_index INT NOT NULL,
+        uci CHAR(6) NOT NULL,
+        correct TINYINT(1) NOT NULL,
+        created_at DATETIME NOT NULL,
+        INDEX idx_homework_question (homework_id, problem_index, id),
+        INDEX idx_homework_player (homework_id, player_id, problem_index, id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $ready = true;
 }
@@ -1299,8 +1320,71 @@ function chess_class_add_member($conn, $classId, $playerId, $role) {
         (class_id, player_id, role, hand_status, joined_at) VALUES (?, ?, ?, 'none', NOW())");
     $stmt->bind_param("iis", $classId, $playerId, $role);
     $ok = $stmt->execute();
+    $affected = $stmt->affected_rows;
+    $stmt->close();
+    return $ok && $affected === 1;
+}
+
+function chess_class_attendance_start($conn, $classId, $playerId) {
+    chess_class_schema($conn);
+    // 调用方已锁住课堂行；先收掉遗留的开放场次，避免旧数据变成双份计时。
+    $close = $conn->prepare("UPDATE chess_class_attendance SET left_at = NOW()
+        WHERE class_id = ? AND player_id = ? AND left_at IS NULL");
+    $close->bind_param("ii", $classId, $playerId);
+    if (!$close->execute()) {
+        $close->close();
+        return false;
+    }
+    $close->close();
+    $stmt = $conn->prepare("INSERT INTO chess_class_attendance (class_id, player_id, joined_at)
+        VALUES (?, ?, NOW())");
+    $stmt->bind_param("ii", $classId, $playerId);
+    $ok = $stmt->execute();
     $stmt->close();
     return $ok;
+}
+
+function chess_class_attendance_close($conn, $classId, $playerId = null) {
+    $sql = "UPDATE chess_class_attendance SET left_at = NOW()
+        WHERE class_id = ? AND left_at IS NULL";
+    $params = [$classId];
+    $types = "i";
+    if ($playerId !== null) {
+        $sql .= " AND player_id = ?";
+        $params[] = $playerId;
+        $types .= "i";
+    }
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param($types, ...$params);
+    $ok = $stmt->execute();
+    $stmt->close();
+    return $ok;
+}
+
+function chess_class_attendance($conn, $classId, $playerId = null) {
+    $sql = "SELECT a.player_id, a.joined_at, a.left_at, p.nickname,
+            (cm.player_id IS NOT NULL) AS is_member, (c.status = 'open') AS class_open
+        FROM chess_class_attendance a
+        JOIN chess_players p ON p.id = a.player_id
+        JOIN chess_classes c ON c.id = a.class_id
+        LEFT JOIN chess_class_members cm ON cm.class_id = a.class_id AND cm.player_id = a.player_id
+        WHERE a.class_id = ?";
+    $params = [$classId];
+    $types = "i";
+    if ($playerId !== null) {
+        $sql .= " AND a.player_id = ?";
+        $params[] = $playerId;
+        $types .= "i";
+    }
+    $stmt = $conn->prepare($sql . " ORDER BY a.joined_at ASC, a.id ASC");
+    $stmt->bind_param($types, ...$params);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class attendance read failed');
+    }
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    return $rows;
 }
 
 function chess_class_remove_member($conn, $classId, $playerId) {
@@ -1487,6 +1571,30 @@ function chess_class_homework_progress_rows($conn, $homeworkId, $playerId = null
     return $rows;
 }
 
+function chess_class_homework_attempt_rows($conn, $homeworkId) {
+    chess_class_schema($conn);
+    $stmt = $conn->prepare("SELECT id, player_id, problem_index, move_index, uci, correct
+        FROM chess_class_homework_attempts WHERE homework_id = ? ORDER BY id ASC");
+    if (!$stmt) throw new RuntimeException('class homework attempts prepare failed');
+    $stmt->bind_param('i', $homeworkId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework attempts read failed');
+    }
+    $rows = [];
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $row['id'] = (int) $row['id'];
+        $row['player_id'] = (int) $row['player_id'];
+        $row['problem_index'] = (int) $row['problem_index'];
+        $row['move_index'] = (int) $row['move_index'];
+        $row['correct'] = (int) $row['correct'];
+        $rows[] = $row;
+    }
+    $stmt->close();
+    return $rows;
+}
+
 function chess_class_homework_progress_for_update($conn, $homeworkId, $playerId, $problemIndex) {
     $stmt = $conn->prepare("SELECT attempts, solved FROM chess_class_homework_progress
         WHERE homework_id = ? AND player_id = ? AND problem_index = ? LIMIT 1 FOR UPDATE");
@@ -1573,6 +1681,11 @@ function chess_class_homework_view($conn, array $homework, $viewerId, $isTeacher
     }
     $stmt->close();
     $view['students'] = array_values($students);
+    $view['question_stats'] = chess_class_homework_stats(
+        $total,
+        chess_class_homework_progress_rows($conn, $homeworkId),
+        chess_class_homework_attempt_rows($conn, $homeworkId)
+    );
     return $view;
 }
 
@@ -1602,6 +1715,15 @@ function chess_class_homework_insert($conn, $classId, $title, $problemsJson, $pl
     $stmt->close();
     if ($cutoff) {
         $cutoffId = (int) $cutoff[0];
+        $stmt = $conn->prepare("DELETE FROM chess_class_homework_attempts
+            WHERE homework_id IN (SELECT id FROM chess_class_homework WHERE class_id = ? AND id <= ?)");
+        if (!$stmt) throw new RuntimeException('class homework attempts prune prepare failed');
+        $stmt->bind_param('ii', $classId, $cutoffId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new RuntimeException('class homework attempts prune failed');
+        }
+        $stmt->close();
         $stmt = $conn->prepare("DELETE FROM chess_class_homework_progress
             WHERE homework_id IN (SELECT id FROM chess_class_homework WHERE class_id = ? AND id <= ?)");
         if (!$stmt) throw new RuntimeException('class homework progress prune prepare failed');
@@ -1623,8 +1745,21 @@ function chess_class_homework_insert($conn, $classId, $title, $problemsJson, $pl
     return $id;
 }
 
-/** 一次作答只原子加一次 attempts；state 由规则层编码完成位和下一手索引。 */
-function chess_class_homework_record_attempt($conn, $homeworkId, $playerId, $problemIndex, $state) {
+/** 逐次记录和聚合进度在同一事务里写入，失败时一起回滚。 */
+function chess_class_homework_record_attempt(
+    $conn, $homeworkId, $playerId, $problemIndex, $state, $moveIndex, $uci, $correct
+) {
+    chess_class_schema($conn);
+    $event = $conn->prepare("INSERT INTO chess_class_homework_attempts
+        (homework_id, player_id, problem_index, move_index, uci, correct, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, NOW())");
+    if (!$event) throw new RuntimeException('class homework attempt event prepare failed');
+    $event->bind_param('iiiisi', $homeworkId, $playerId, $problemIndex, $moveIndex, $uci, $correct);
+    if (!$event->execute()) {
+        $event->close();
+        throw new RuntimeException('class homework attempt event write failed');
+    }
+    $event->close();
     $stmt = $conn->prepare("INSERT INTO chess_class_homework_progress
         (homework_id, player_id, problem_index, attempts, solved, updated_at)
         VALUES (?, ?, ?, 1, ?, NOW())

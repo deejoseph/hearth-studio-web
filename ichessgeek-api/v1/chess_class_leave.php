@@ -40,8 +40,16 @@ try {
             if (!chess_class_close($conn, $class['id'], $class['seq'])) {
                 return ['ok' => false, 'code' => 'stale'];
             }
-        } elseif (!chess_class_remove_member($conn, $class['id'], $id)) {
-            throw new RuntimeException('class leave delete failed');
+            if (!chess_class_attendance_close($conn, $class['id'])) {
+                throw new RuntimeException('class attendance close failed');
+            }
+        } else {
+            if (!chess_class_remove_member($conn, $class['id'], $id)) {
+                throw new RuntimeException('class leave delete failed');
+            }
+            if (!chess_class_attendance_close($conn, $class['id'], $id)) {
+                throw new RuntimeException('class attendance close failed');
+            }
         }
         return ['ok' => true];
     });

@@ -1044,6 +1044,79 @@ svg.lucide {
   border-bottom: 1px solid var(--border);
 }
 
+.class-homework-report,
+.class-homework-all-students {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.class-homework-report h3,
+.class-homework-students > h3,
+.class-homework-wrong h4 {
+  margin: 0 0 10px;
+  font-size: 0.94rem;
+}
+
+.class-homework-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.class-homework-metrics > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 7px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  text-align: center;
+}
+
+.class-homework-metrics span {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.class-homework-metrics strong {
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.class-homework-legacy {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.class-homework-wrong {
+  margin-top: 12px;
+}
+
+.class-homework-wrong ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.class-homework-wrong li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.class-homework-wrong code {
+  color: var(--danger);
+}
+
+.class-homework-all-students summary {
+  cursor: pointer;
+}
+
 .class-homework-open {
   margin-top: 10px;
 }
@@ -1071,6 +1144,74 @@ svg.lucide {
 
   .dialog.class-homework-dialog .class-homework-board {
     width: min(100%, calc(100dvh - 180px), 520px);
+  }
+}
+
+.dialog.class-attendance-dialog {
+  width: min(96vw, 760px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 16px;
+  text-align: left;
+}
+
+.class-attendance-dialog .class-attendance-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+
+.class-attendance-dialog .attendance-online {
+  color: var(--good);
+}
+
+.class-attendance-dialog .class-attendance-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.class-attendance-field {
+  min-width: 0;
+}
+
+.class-attendance-field dt {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.class-attendance-field dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.class-attendance-row {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--accent-tint);
+}
+
+.class-attendance-row + .class-attendance-row {
+  margin-top: 10px;
+}
+
+.class-attendance-open {
+  margin-top: 10px;
+}
+
+@media (min-width: 760px) {
+  .dialog.class-attendance-dialog {
+    padding: 20px;
+  }
+
+  .class-attendance-dialog .class-attendance-details {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

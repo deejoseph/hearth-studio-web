@@ -8,6 +8,7 @@ const {
   homeworkProblemsForAssignment,
   homeworkSolutionLength,
   homeworkSolvedCount,
+  homeworkStatsMap,
   homeworkUci,
 } = await import('../src/ui/classHomework.js');
 const {
@@ -52,6 +53,15 @@ describe('class homework helpers', () => {
     expect(homeworkProgressMap(homework).get(0).move_index).toBe(0);
     expect(homeworkSolvedCount(homework)).toBe(1);
     expect(homeworkSolvedCount(null)).toBe(0);
+  });
+
+  it('indexes teacher statistics without exposing them to student data', () => {
+    const homework = {
+      question_stats: [{ problem_index: '2', completed: 3, first_attempt_accuracy: 66.7 }],
+    };
+    expect(homeworkStatsMap(homework).get(2).completed).toBe(3);
+    expect(homeworkStatsMap(null).size).toBe(0);
+    expect(homeworkStatsMap(homework).get(2).common_wrong_moves).toBeUndefined();
   });
 
   it('uses solution length without requiring the hidden student answer', () => {

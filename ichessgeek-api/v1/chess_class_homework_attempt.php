@@ -101,7 +101,8 @@ try {
             $nextState = chess_class_homework_state_pack($wasSolved, $moveIndex + 1);
         }
         chess_class_homework_record_attempt(
-            $conn, (int) $homework['id'], $playerId, $problemIndex, $nextState
+            $conn, (int) $homework['id'], $playerId, $problemIndex, $nextState,
+            $moveIndex, $uci, $correct ? 1 : 0
         );
         $view = chess_class_homework_view($conn, $homework, $playerId, false);
         return ['ok' => true, 'correct' => $correct, 'progress' => $view['progress'], 'homework' => $view];

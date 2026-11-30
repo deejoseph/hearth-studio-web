@@ -47,6 +47,9 @@ try {
             if (!chess_class_add_member($conn, $class['id'], $id, $role)) {
                 throw new RuntimeException('class join insert failed');
             }
+            if ($role === CHESS_CLASS_STUDENT && !chess_class_attendance_start($conn, $class['id'], $id)) {
+                throw new RuntimeException('class attendance insert failed');
+            }
         }
         return ['ok' => true, 'payload' => [
             'ok' => true,

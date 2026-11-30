@@ -40,6 +40,8 @@ export function makeClassApi({ fetchImpl } = {}) {
         `chess_class_poll.php?code=${encodeURIComponent(code)}&since=${encodeURIComponent(since)}`,
         { method: 'GET', fetchImpl },
       ),
+    attendance: (code) =>
+      call(`chess_class_attendance.php?code=${encodeURIComponent(code)}`, { method: 'GET', fetchImpl }),
   };
 }
 

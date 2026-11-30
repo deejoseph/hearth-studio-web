@@ -55,6 +55,13 @@ describe('interface language', () => {
     expect(translateText('练习 2/6')).toBe('Practice 2 / 6');
     expect(translateText('第 12 回合')).toBe('Move 12');
     expect(translateText('第 3 题')).toBe('Puzzle 3');
+    expect(translateText('完成情况 · 第 2 题')).toBe('Progress · Puzzle 2');
+    expect(translateText('未完成学生（3）')).toBe('Incomplete students (3)');
+    expect(translateText('全部学生（4）')).toBe('All students (4)');
+    expect(translateText('第 2 步 · 3 次')).toBe('Step 2 · 3 times');
+    expect(translateText('2 / 4 人')).toBe('2 / 4 students');
+    expect(translateText('这份作业还没有逐次作答记录，只显示已有完成人数。'))
+      .toBe('This assignment has no per-attempt records yet. Only existing completion counts are shown.');
     expect(translateText('剩 2 道')).toBe('2 remaining');
     expect(translateText('已换成白方视角。')).toBe('Switched to the White view.');
     expect(translateText('执黑方')).toBe('Playing Black');

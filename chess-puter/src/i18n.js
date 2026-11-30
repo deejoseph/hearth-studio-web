@@ -104,7 +104,16 @@ export function translateText(value) {
 }
 
 function renderPattern(source) {
-  let match = source.match(/^已选\s*(\d+)\s*局$/);
+  let match = source.match(/^(\d+)\s*小时\s*(\d+)\s*分钟$/);
+  if (match) return `${match[1]} h ${match[2]} min`;
+
+  match = source.match(/^(\d+)\s*分钟\s*(\d+)\s*秒$/);
+  if (match) return `${match[1]} min ${match[2]} s`;
+
+  match = source.match(/^(\d+)\s*秒$/);
+  if (match) return `${match[1]} s`;
+
+  match = source.match(/^已选\s*(\d+)\s*局$/);
   if (match) return countLabel(match[1], 'game') + ' selected';
 
   match = source.match(/^已导出\s*(\d+)\s*局棋谱。$/);
@@ -133,6 +142,21 @@ function renderPattern(source) {
 
   match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*题$/);
   if (match) return `Puzzle ${match[1]} / ${match[2]}`;
+
+  match = source.match(/^完成情况\s*·\s*第\s*(\d+)\s*题$/);
+  if (match) return `Progress · Puzzle ${match[1]}`;
+
+  match = source.match(/^未完成学生\s*[（(](\d+)[）)]$/);
+  if (match) return `Incomplete students (${match[1]})`;
+
+  match = source.match(/^全部学生\s*[（(](\d+)[）)]$/);
+  if (match) return `All students (${match[1]})`;
+
+  match = source.match(/^第\s*(\d+)\s*步\s*·\s*(\d+)\s*次$/);
+  if (match) return `Step ${match[1]} · ${countLabel(match[2], 'time')}`;
+
+  match = source.match(/^(\d+)\s*\/\s*(\d+)\s*人$/);
+  if (match) return `${match[1]} / ${match[2]} students`;
 
   match = source.match(/^(\d+)\s*\/\s*(\d+)\s*题$/);
   if (match) return `${match[1]} / ${match[2]} problems`;

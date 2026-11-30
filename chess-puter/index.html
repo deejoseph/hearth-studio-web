@@ -1210,7 +1210,20 @@
       </div>
     </dialog>
 
-    <!-- 课堂作业使用独立棋盘，不移动或覆盖课堂主棋盘。 -->
+    <dialog class="dialog class-attendance-dialog" id="class-attendance-dialog" aria-labelledby="class-attendance-dialog-title">
+      <div class="tactics-dialog-head">
+        <div>
+          <p class="learn-step" data-attendance-note></p>
+          <h2 class="dialog-title" id="class-attendance-dialog-title">出勤记录</h2>
+        </div>
+        <div class="class-homework-actions">
+          <button class="btn btn-ghost btn-sm" data-attendance-refresh type="button">刷新出勤</button>
+          <button class="btn btn-ghost btn-sm" data-attendance-close type="button">关闭出勤</button>
+        </div>
+      </div>
+      <div class="class-attendance-list" data-attendance-list aria-live="polite"></div>
+    </dialog>
+
     <dialog class="dialog class-homework-dialog" id="class-homework-dialog" aria-labelledby="class-homework-dialog-title">
       <div class="tactics-dialog-head">
         <div>
@@ -1230,6 +1243,19 @@
             <button class="btn btn-primary btn-block" data-homework-assign type="button">布置作业</button>
           </section>
           <p class="class-homework-summary" data-homework-summary></p>
+          <section class="class-homework-report" data-homework-report hidden aria-live="polite">
+            <h3 data-homework-report-title>完成情况</h3>
+            <div class="class-homework-metrics">
+              <div><span>完成人数</span><strong data-homework-completed></strong></div>
+              <div><span>首次正确率</span><strong data-homework-accuracy></strong></div>
+              <div><span>已作答人数</span><strong data-homework-attempted></strong></div>
+            </div>
+            <p class="class-homework-legacy" data-homework-legacy hidden>这份作业还没有逐次作答记录，只显示已有完成人数。</p>
+            <div class="class-homework-wrong" data-homework-wrong hidden>
+              <h4>常见错误走法</h4>
+              <ul data-homework-wrong-list></ul>
+            </div>
+          </section>
           <div class="class-homework-problems" data-homework-problems></div>
           <section class="class-homework-students" data-homework-students hidden></section>
         </div>

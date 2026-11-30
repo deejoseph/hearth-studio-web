@@ -96,6 +96,7 @@ import { saveReviewProblems } from './game/tacticsStore.js';
 import { syncProgress } from './game/progressSync.js';
 import { mountTacticsPanel } from './ui/tacticsPanel.js';
 import { mountClassHomework } from './ui/classHomework.js';
+import { mountClassAttendance } from './ui/classAttendance.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
 import { normalizeBoardStyle, normalizePieceStyle, setPieceStyle } from './game/appearance.js';
@@ -1578,6 +1579,7 @@ let tacticsReturn = null;
 let tacticsViewColor = 'w';
 let tacticsHeading = null;
 let classHomework = null;
+let classAttendance = null;
 let learnPanel = null;
 
 function refreshLearningPanels() {
@@ -4409,6 +4411,7 @@ function enterClassIdle() {
   clearTimeout(classAnnotTimer);
   classSession.reset();
   classHomework?.reset();
+  classAttendance?.reset();
   classUiState = 'idle';
   classAppliedSeq = 0;
   classSentSan = null;
@@ -4552,6 +4555,7 @@ function sitInClass(cls) {
   rebuildClass(cls);
   startClassPolling();
   classHomework?.refreshCard();
+  classAttendance?.refreshCard();
   updateClassRoster();
   updateModeUi();
   renderAll();
@@ -4698,6 +4702,7 @@ function endClass() {
   stopClassPolling();
   clearTimeout(classAnnotTimer);
   classHomework?.reset();
+  classAttendance?.reset();
   classUiState = 'ended';
   finishPromotion(null);
   clearSelection();
@@ -4798,6 +4803,7 @@ function stopClassPolling() {
 async function pollClass() {
   if (classRequestOut || !classSession.code) return;
   await classCall(() => classSession.poll());
+  classAttendance?.refresh();
 }
 
 /** Send a move the teacher or an approved student has already seen played. */
@@ -5197,6 +5203,14 @@ function teacherBlocked() {
   const state = coachApp?.state() ?? null;
   return state !== null && state !== 'approved';
 }
+
+classAttendance = mountClassAttendance({
+  roots: [els.classActive, els.classStudentPanel],
+  dialog: $('class-attendance-dialog'),
+  getCode: () => classSession.code,
+  ask: classCall,
+  showToast,
+});
 
 classHomework = mountClassHomework({
   roots: [els.classActive, els.classStudentPanel],

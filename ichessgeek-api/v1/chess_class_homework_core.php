@@ -312,3 +312,77 @@ function chess_class_homework_student_view(array $problems, array $rows) {
     }
     return ['problems' => $cleanProblems, 'progress' => $progress];
 }
+
+/** 汇总逐次记录；旧作业没有记录时只返回完成人数，不推算首次正确率。 */
+function chess_class_homework_stats($problemCount, array $progressRows, array $attemptRows) {
+    $problemCount = max(0, (int) $problemCount);
+    $stats = [];
+    for ($index = 0; $index < $problemCount; $index++) {
+        $stats[$index] = [
+            'problem_index' => $index,
+            'completed' => 0,
+            'attempted' => 0,
+            'recorded_attempts' => 0,
+            'first_attempt_total' => 0,
+            'first_attempt_correct' => 0,
+            'first_attempt_accuracy' => null,
+            'common_wrong_moves' => [],
+        ];
+    }
+    $completed = [];
+    foreach ($progressRows as $row) {
+        $index = (int) ($row['problem_index'] ?? -1);
+        if (isset($stats[$index]) && chess_class_homework_state_solved($row['solved'] ?? 0)) {
+            $completed[$index][(int) $row['player_id']] = true;
+        }
+    }
+    $firstSeen = [];
+    $attempted = [];
+    $wrong = [];
+    usort($attemptRows, static function (array $a, array $b) {
+        return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+    });
+    foreach ($attemptRows as $row) {
+        $index = (int) ($row['problem_index'] ?? -1);
+        $playerId = (int) ($row['player_id'] ?? 0);
+        if (!isset($stats[$index]) || $playerId <= 0) {
+            continue;
+        }
+        $stats[$index]['recorded_attempts']++;
+        $attempted[$index][$playerId] = true;
+        if (!isset($firstSeen[$index][$playerId])) {
+            $firstSeen[$index][$playerId] = true;
+            $stats[$index]['first_attempt_total']++;
+            if ((int) ($row['correct'] ?? 0) === 1) {
+                $stats[$index]['first_attempt_correct']++;
+            }
+        }
+        if ((int) ($row['correct'] ?? 0) !== 1 && chess_class_homework_uci_ok($row['uci'] ?? null)) {
+            $key = (int) ($row['move_index'] ?? 0) . ':' . $row['uci'];
+            $wrong[$index][$key] = [
+                'move_index' => max(0, (int) ($row['move_index'] ?? 0)),
+                'uci' => $row['uci'],
+                'count' => ($wrong[$index][$key]['count'] ?? 0) + 1,
+            ];
+        }
+    }
+    foreach ($stats as $index => &$stat) {
+        $stat['completed'] = count($completed[$index] ?? []);
+        $stat['attempted'] = count($attempted[$index] ?? []);
+        if ($stat['first_attempt_total'] > 0) {
+            $stat['first_attempt_accuracy'] = round(
+                $stat['first_attempt_correct'] * 100 / $stat['first_attempt_total'], 1
+            );
+        }
+        $moves = array_values($wrong[$index] ?? []);
+        usort($moves, static function (array $a, array $b) {
+            $byCount = $b['count'] <=> $a['count'];
+            if ($byCount !== 0) return $byCount;
+            $byStep = $a['move_index'] <=> $b['move_index'];
+            return $byStep !== 0 ? $byStep : strcmp($a['uci'], $b['uci']);
+        });
+        $stat['common_wrong_moves'] = array_slice($moves, 0, 5);
+    }
+    unset($stat);
+    return array_values($stats);
+}

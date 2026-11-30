@@ -16,6 +16,10 @@ export function homeworkSolvedCount(homework) {
   return (homework?.problems ?? []).filter((problem, index) => progress.get(index)?.solved).length;
 }
 
+export function homeworkStatsMap(homework) {
+  return new Map((homework?.question_stats ?? []).map((row) => [Number(row.problem_index), row]));
+}
+
 export function homeworkUci(move) {
   return `${move.from}${move.to}${move.promotion ?? ''}`;
 }
@@ -63,6 +67,14 @@ export function mountClassHomework({
   const source = teacherControls.querySelector('[data-homework-source]');
   const titleInput = teacherControls.querySelector('[data-homework-title-input]');
   const assignBtn = teacherControls.querySelector('[data-homework-assign]');
+  const report = dialog.querySelector('[data-homework-report]');
+  const reportTitle = dialog.querySelector('[data-homework-report-title]');
+  const reportCompleted = dialog.querySelector('[data-homework-completed]');
+  const reportAccuracy = dialog.querySelector('[data-homework-accuracy]');
+  const reportAttempted = dialog.querySelector('[data-homework-attempted]');
+  const reportLegacy = dialog.querySelector('[data-homework-legacy]');
+  const reportWrong = dialog.querySelector('[data-homework-wrong]');
+  const reportWrongList = dialog.querySelector('[data-homework-wrong-list]');
 
   let homework = null;
   let problemIndex = 0;
@@ -181,26 +193,68 @@ export function mountClassHomework({
     });
   }
 
+  function studentRow(student) {
+    const row = document.createElement('div');
+    row.className = 'class-homework-student';
+    const name = document.createElement('span');
+    setUserText(name, student.nickname || translateText('学生'));
+    const count = document.createElement('strong');
+    count.textContent = translateText(`${student.solved} / ${student.total} 题`);
+    row.append(name, count);
+    return row;
+  }
+
   function renderStudents() {
     students.replaceChildren();
     if (!getIsTeacher()) return;
     const rows = homework?.students ?? [];
-    if (rows.length === 0) {
+    const incomplete = rows.filter((student) => Number(student.solved) < Number(student.total));
+    const heading = document.createElement('h3');
+    heading.textContent = translateText(`未完成学生（${incomplete.length}）`);
+    students.appendChild(heading);
+    if (incomplete.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'online-note';
-      empty.textContent = translateText('还没有学生完成作业。');
+      empty.textContent = translateText(rows.length === 0 ? '还没有学生加入课堂。' : '全部学生都完成了。');
       students.appendChild(empty);
-      return;
+    } else {
+      for (const student of incomplete) students.appendChild(studentRow(student));
     }
-    for (const student of rows) {
-      const row = document.createElement('div');
-      row.className = 'class-homework-student';
-      const name = document.createElement('span');
-      setUserText(name, student.nickname || translateText('学生'));
-      const count = document.createElement('strong');
-      count.textContent = translateText(`${student.solved} / ${student.total} 题`);
-      row.append(name, count);
-      students.appendChild(row);
+    if (rows.length > 0) {
+      const details = document.createElement('details');
+      details.className = 'class-homework-all-students';
+      const legend = document.createElement('summary');
+      legend.textContent = translateText(`全部学生（${rows.length}）`);
+      details.appendChild(legend);
+      for (const student of rows) details.appendChild(studentRow(student));
+      students.appendChild(details);
+    }
+  }
+
+  function renderReport() {
+    const teacher = getIsTeacher();
+    const problem = currentProblem();
+    report.hidden = !teacher || !problem;
+    if (report.hidden) return;
+    const stat = homeworkStatsMap(homework).get(problemIndex);
+    const totalStudents = homework?.students?.length ?? 0;
+    reportTitle.textContent = translateText(`完成情况 · 第 ${problemIndex + 1} 题`);
+    reportCompleted.textContent = translateText(`${stat?.completed ?? 0} / ${totalStudents} 人`);
+    reportAccuracy.textContent = stat?.first_attempt_accuracy == null
+      ? translateText('暂无记录')
+      : `${stat.first_attempt_accuracy}%`;
+    reportAttempted.textContent = translateText(`${stat?.attempted ?? 0} / ${totalStudents} 人`);
+    reportLegacy.hidden = Number(stat?.recorded_attempts ?? 0) > 0;
+    reportWrongList.replaceChildren();
+    reportWrong.hidden = !Array.isArray(stat?.common_wrong_moves) || stat.common_wrong_moves.length === 0;
+    for (const wrong of stat?.common_wrong_moves ?? []) {
+      const item = document.createElement('li');
+      const move = document.createElement('code');
+      move.textContent = wrong.uci;
+      const label = document.createElement('span');
+      label.textContent = translateText(`第 ${Number(wrong.move_index) + 1} 步 · ${wrong.count} 次`);
+      item.append(move, label);
+      reportWrongList.appendChild(item);
     }
   }
 
@@ -240,6 +294,7 @@ export function mountClassHomework({
     renderSummary();
     renderProblemList();
     renderStudents();
+    renderReport();
     renderTeacherControls();
     const problem = currentProblem();
     workspace.hidden = !problem;

@@ -421,6 +421,57 @@ function chess_class_requires_hands(array $members) {
     return $students > 1;
 }
 
+/** 汇总逐次进出场；开放场次按传入的当前时间计时。 */
+function chess_class_attendance_summarize(array $rows, $now) {
+    $students = [];
+    foreach ($rows as $row) {
+        $playerId = (int) ($row['player_id'] ?? 0);
+        $joined = strtotime((string) ($row['joined_at'] ?? ''));
+        if ($playerId <= 0 || $joined === false) {
+            continue;
+        }
+        if (!isset($students[$playerId])) {
+            $students[$playerId] = [
+                'player_id' => $playerId,
+                'nickname' => (string) ($row['nickname'] ?? ''),
+                'sessions' => 0,
+                'total_seconds' => 0,
+                'first_join_at' => $joined,
+                'last_join_at' => $joined,
+                'last_left_at' => null,
+                'online' => false,
+                'current_session_started_at' => null,
+            ];
+        }
+        $student = &$students[$playerId];
+        $student['sessions']++;
+        $student['first_join_at'] = min($student['first_join_at'], $joined);
+        $student['last_join_at'] = max($student['last_join_at'], $joined);
+        $leftText = (string) ($row['left_at'] ?? '');
+        $left = $leftText === '' ? null : strtotime($leftText);
+        if ($left !== null) {
+            $student['total_seconds'] += max(0, $left - $joined);
+            $student['last_left_at'] = max($student['last_left_at'] ?? 0, $left);
+        } else {
+            $student['online'] = !empty($row['is_member']) && !empty($row['class_open']);
+            if ($student['online']) {
+                $student['total_seconds'] += max(0, (int) $now - $joined);
+                $student['current_session_started_at'] = max(
+                    $student['current_session_started_at'] ?? 0, $joined
+                );
+            }
+        }
+        unset($student);
+    }
+    $result = array_values($students);
+    usort($result, static function (array $a, array $b) {
+        if ($a['online'] !== $b['online']) return $a['online'] ? -1 : 1;
+        $byLastJoin = $b['last_join_at'] <=> $a['last_join_at'];
+        return $byLastJoin !== 0 ? $byLastJoin : $a['player_id'] <=> $b['player_id'];
+    });
+    return $result;
+}
+
 /**
  * 课堂公开状态（发给所有成员的 payload）。
  * $members 是 [{player_id, nickname, role, hand_status}] 数组。

@@ -473,6 +473,42 @@ $afterResetUndo = chess_class_control($fresh['class'], CHESS_EVT_UNDO, [], $even
 $assert($afterResetUndo['event']['data']['san'] === 'd4', 'control replay starts from the latest reset');
 
 /* ==========================================================================
+ * 11. 出勤：多次进出累计，开放场次只给当前成员计时
+ * ======================================================================== */
+$now = strtotime('2026-11-30 12:00:00');
+$attendance = chess_class_attendance_summarize([
+    ['player_id' => 2, 'nickname' => 'Alice', 'joined_at' => '2026-11-30 09:00:00',
+     'left_at' => '2026-11-30 09:30:00', 'is_member' => 0, 'class_open' => 1],
+    ['player_id' => 2, 'nickname' => 'Alice', 'joined_at' => '2026-11-30 10:00:00',
+     'left_at' => null, 'is_member' => 1, 'class_open' => 1],
+    ['player_id' => 3, 'nickname' => 'Bob', 'joined_at' => '2026-11-30 09:10:00',
+     'left_at' => '2026-11-30 09:20:00', 'is_member' => 0, 'class_open' => 1],
+], $now);
+$assert(count($attendance) === 2, 'attendance: one row per student');
+$assert($attendance[0]['player_id'] === 2 && $attendance[0]['online'] === true, 'attendance: online first');
+$assert($attendance[0]['sessions'] === 2, 'attendance: repeat visits count separately');
+$assert($attendance[0]['total_seconds'] === 9000, 'attendance: closed and open visits are totaled');
+$assert($attendance[0]['first_join_at'] === strtotime('2026-11-30 09:00:00'), 'attendance: first join');
+$assert($attendance[0]['last_join_at'] === strtotime('2026-11-30 10:00:00'), 'attendance: latest join');
+$assert($attendance[0]['last_left_at'] === strtotime('2026-11-30 09:30:00'), 'attendance: latest leave');
+$assert($attendance[0]['current_session_started_at'] === strtotime('2026-11-30 10:00:00'), 'attendance: current visit');
+$assert($attendance[1]['online'] === false, 'attendance: departed student is offline');
+$stale = chess_class_attendance_summarize([
+    ['player_id' => 4, 'nickname' => 'Stale', 'joined_at' => '2026-11-30 08:00:00',
+     'left_at' => null, 'is_member' => 0, 'class_open' => 1],
+], $now)[0];
+$assert($stale['online'] === false && $stale['total_seconds'] === 0, 'attendance: orphan visit does not invent duration');
+$closed = chess_class_attendance_summarize([
+    ['player_id' => 4, 'nickname' => 'Closed', 'joined_at' => '2026-11-30 08:00:00',
+     'left_at' => null, 'is_member' => 1, 'class_open' => 0],
+], $now)[0];
+$assert($closed['online'] === false && $closed['total_seconds'] === 0, 'attendance: closed class stops current visit');
+$assert(chess_class_attendance_summarize([], $now) === [], 'attendance: old classes have no invented rows');
+$assert(chess_class_attendance_summarize([
+    ['player_id' => 5, 'nickname' => 'Bad', 'joined_at' => 'not-a-date', 'left_at' => null],
+], $now) === [], 'attendance: malformed rows are ignored');
+
+/* ==========================================================================
  * 汇总
  * ======================================================================== */
 printf("checks           %d\n", $checks);

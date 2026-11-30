@@ -263,6 +263,38 @@ $student = chess_class_homework_student_view([$multi], [
 $assert($student['progress'] === [], 'invalid or finished progress is not exposed to students');
 
 /* ==========================================================================
+ * 7. 完成情况：首次作答与常见错误
+ * ======================================================================== */
+$stats = chess_class_homework_stats(2, [
+    ['player_id' => 7, 'problem_index' => 0, 'solved' => 1],
+    ['player_id' => 8, 'problem_index' => 0, 'solved' => 1],
+    ['player_id' => 7, 'problem_index' => 0, 'solved' => 1],
+], [
+    ['id' => 4, 'player_id' => 8, 'problem_index' => 0, 'move_index' => 0, 'uci' => 'e2e4', 'correct' => 1],
+    ['id' => 3, 'player_id' => 7, 'problem_index' => 0, 'move_index' => 0, 'uci' => 'e2e4', 'correct' => 1],
+    ['id' => 1, 'player_id' => 7, 'problem_index' => 0, 'move_index' => 0, 'uci' => 'd2d4', 'correct' => 0],
+    ['id' => 2, 'player_id' => 8, 'problem_index' => 0, 'move_index' => 0, 'uci' => 'd2d4', 'correct' => 0],
+    ['id' => 5, 'player_id' => 7, 'problem_index' => 0, 'move_index' => 0, 'uci' => 'g1f3', 'correct' => 0],
+    ['id' => 6, 'player_id' => 9, 'problem_index' => 9, 'move_index' => 0, 'uci' => 'e2e4', 'correct' => 1],
+]);
+$assert($stats[0]['completed'] === 2, 'completion counts distinct students only');
+$assert($stats[0]['attempted'] === 2, 'attempted counts distinct students only');
+$assert($stats[0]['recorded_attempts'] === 5, 'recorded attempts keep every event');
+$assert($stats[0]['first_attempt_total'] === 2, 'first-attempt denominator uses the earliest event per student');
+$assert($stats[0]['first_attempt_correct'] === 0, 'later success does not rewrite first-attempt correctness');
+$assert($stats[0]['first_attempt_accuracy'] === 0.0, 'first-attempt accuracy follows actual first submissions');
+$assert($stats[0]['common_wrong_moves'][0] === ['move_index' => 0, 'uci' => 'd2d4', 'count' => 2], 'common wrong moves group by step and UCI');
+$assert(count($stats[0]['common_wrong_moves']) === 2, 'common wrong moves are de-duplicated');
+$assert($stats[1]['completed'] === 0 && $stats[1]['recorded_attempts'] === 0, 'unanswered questions have zero counts');
+$assert($stats[1]['first_attempt_accuracy'] === null, 'old or unanswered questions do not invent an accuracy');
+$legacy = chess_class_homework_stats(1, [
+    ['player_id' => 7, 'problem_index' => 0, 'solved' => 1],
+], []);
+$assert($legacy[0]['completed'] === 1, 'legacy progress still shows completion');
+$assert($legacy[0]['first_attempt_accuracy'] === null, 'legacy progress has no invented first-attempt accuracy');
+$assert(chess_class_homework_stats(0, [], []) === [], 'zero questions produce zero stats');
+
+/* ==========================================================================
  * 汇总
  * ======================================================================== */
 printf("checks           %d\n", $checks);
