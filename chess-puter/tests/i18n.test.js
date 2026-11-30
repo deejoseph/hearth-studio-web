@@ -56,6 +56,7 @@ describe('interface language', () => {
     expect(translateText('第 12 回合')).toBe('Move 12');
     expect(translateText('第 3 题')).toBe('Puzzle 3');
     expect(translateText('完成情况 · 第 2 题')).toBe('Progress · Puzzle 2');
+    expect(translateText('完成情况')).toBe('Completion');
     expect(translateText('未完成学生（3）')).toBe('Incomplete students (3)');
     expect(translateText('全部学生（4）')).toBe('All students (4)');
     expect(translateText('第 2 步 · 3 次')).toBe('Step 2 · 3 times');
