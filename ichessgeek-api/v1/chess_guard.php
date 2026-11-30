@@ -1822,6 +1822,7 @@ function chess_coach_standing_schema($conn) {
         INDEX idx_standing_status (status, was_coach),
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    chess_schema_column($conn, 'chess_coach_standing', 'was_coach', 'TINYINT(1) NOT NULL DEFAULT 0', 'status');
     $conn->query("INSERT IGNORE INTO chess_coach_standing
         (player_id, status, was_coach, created_at, updated_at)
         SELECT player_id, 'active', 1, NOW(), NOW() FROM chess_coach_apps WHERE status = 'approved'");

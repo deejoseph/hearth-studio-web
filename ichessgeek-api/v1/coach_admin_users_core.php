@@ -118,13 +118,13 @@ function coach_admin_user_stats($conn) {
             WHERE p.verified_at IS NOT NULL
               AND (a.status = 'approved' OR ad.id IS NOT NULL)
               AND (s.status IS NULL OR s.status <> 'revoked'
-                OR s.restored_at IS NOT NULL AND s.restored_at <> '')) AS coaches,
+                OR s.restored_at IS NOT NULL)) AS coaches,
         (SELECT COUNT(*) FROM chess_players p
             LEFT JOIN chess_coach_apps a ON a.player_id = p.id
             LEFT JOIN chess_coach_standing s ON s.player_id = p.id
             LEFT JOIN admin_users ad ON ad.email = p.email
             WHERE p.verified_at IS NOT NULL AND s.status = 'revoked'
-              AND (s.restored_at IS NULL OR s.restored_at = '')
+              AND s.restored_at IS NULL
               AND (a.status = 'approved' OR ad.id IS NOT NULL OR s.was_coach = 1)) AS revoked_coaches,
         (SELECT COUNT(DISTINCT cm.player_id) FROM chess_class_members cm
             JOIN chess_players p ON p.id = cm.player_id
@@ -184,11 +184,11 @@ function coach_admin_user_rows($conn, $role, $query, $page, $perPage) {
             a.status AS application_status,
             ad.id IS NOT NULL AS is_admin,
             CASE
-                WHEN s.status = 'revoked' AND (s.restored_at IS NULL OR s.restored_at = '')
+                WHEN s.status = 'revoked' AND s.restored_at IS NULL
                     AND (a.status = 'approved' OR ad.id IS NOT NULL OR s.was_coach = 1) THEN 'revoked'
                 WHEN (a.status = 'approved' OR ad.id IS NOT NULL)
                     AND (s.status IS NULL OR s.status <> 'revoked'
-                        OR s.restored_at IS NOT NULL AND s.restored_at <> '') THEN 'active'
+                        OR s.restored_at IS NOT NULL) THEN 'active'
                 ELSE 'none'
             END AS coach_status,
             f.title, f.elo, f.years, f.tagline, f.teaching_focus, f.hourly_rate_cny, f.language, f.slots,

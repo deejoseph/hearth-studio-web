@@ -116,10 +116,13 @@ $countQuery = substr($core, strpos($core, 'function coach_admin_user_total'),
 $assert(substr_count($countQuery, 'LEFT JOIN chess_coach_prefs pref ON pref.player_id = p.id') === 1,
     '偏好名单的总数查询也连接偏好表');
 $assert(strpos($core, 'COUNT(DISTINCT cm.player_id)') !== false, '学员总数按 player_id 去重');
-$assert(strpos($core, "s.restored_at IS NOT NULL AND s.restored_at <> ''") !== false,
+$assert(strpos($core, 's.restored_at IS NOT NULL') !== false,
     '恢复时间非空的撤销记录不再算有效撤销');
-$assert(substr_count($core, "s.restored_at IS NULL OR s.restored_at = ''") >= 2,
+$assert(substr_count($core, 's.restored_at IS NULL') >= 2,
     '统计与名单都只把未恢复的撤销记录算作撤销');
+$assert(strpos($core, "s.restored_at <> ''") === false
+    && strpos($core, "s.restored_at = ''") === false,
+    'DATETIME 列不与空字符串比较，避免 MySQL 严格模式整页 500');
 $assert(strpos($core, 'LIMIT ? OFFSET ?') !== false && strpos($core, '$stmt->bind_param($types, ...$params)') !== false,
     '搜索与分页值均参数绑定');
 $htaccess = (string) file_get_contents(__DIR__ . '/../v1/.htaccess');

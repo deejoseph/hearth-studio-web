@@ -4,7 +4,6 @@
  */
 header('Content-Type: application/json; charset=utf-8');
 
-require_once __DIR__ . '/db_config.php';
 require_once __DIR__ . '/admin_guard.php';
 require_once __DIR__ . '/chess_guard.php';
 require_once __DIR__ . '/coach_admin_users_core.php';

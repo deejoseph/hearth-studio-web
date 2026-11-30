@@ -25,14 +25,39 @@ export function getCoachApplications(status, options) {
   return apiGet(`${APPS_URL}${query}`, options);
 }
 
-export function getCoachUsers({ role = "all", query = "", page = 1 } = {}, options) {
+export function getCoachUsers({ role = "all", query = "", page = 1, perPage = 20 } = {}, options) {
   const params = new URLSearchParams({
     role,
     page: String(page),
-    per_page: "20",
+    per_page: String(perPage),
   });
   if (query) params.set("q", query);
   return apiGet(`${USERS_URL}?${params}`, options);
+}
+
+export async function getAllCoachUsers({ role = "all", query = "" } = {}, options) {
+  const users = [];
+  let page = 1;
+  let pages = 1;
+  while (page <= pages) {
+    const reply = await getCoachUsers({ role, query, page, perPage: 50 }, options);
+    users.push(...reply.users);
+    pages = Number(reply.pagination?.pages || 0);
+    if (reply.users.length === 0) break;
+    page += 1;
+  }
+  return users;
+}
+
+function csvCell(value) {
+  const text = String(value ?? "").split("\u0000").join("");
+  const safe = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export function buildCoachUsersCsv(rows) {
+  const body = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  return `\uFEFF${body}\r\n`;
 }
 
 export function decideCoachApplication(playerId, decision) {

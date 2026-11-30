@@ -676,6 +676,11 @@
   min-height: 44px;
 }
 
+.coa-export-btn {
+  width: 100%;
+  white-space: nowrap;
+}
+
 .coa-user-card {
   min-width: 0;
 }
@@ -743,6 +748,11 @@
 
   .coa-user-search > div {
     flex: 1;
+  }
+
+  .coa-export-btn {
+    width: auto;
+    flex-shrink: 0;
   }
 }
 

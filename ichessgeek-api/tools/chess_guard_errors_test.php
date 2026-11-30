@@ -211,6 +211,17 @@ foreach (['chess_register.php', 'chess_login.php', 'chess_me.php'] as $endpoint)
     $assert(strpos($source, 'chess_public_row(') !== false,
         "{$endpoint} 的账号输出统一经过 rating 空值转换");
 }
+$standingSchemaStart = strpos($guard, 'function chess_coach_standing_schema(');
+$standingSchemaEnd = strpos($guard, 'function chess_player_standing(', $standingSchemaStart);
+$standingSchema = substr($guard, $standingSchemaStart, $standingSchemaEnd - $standingSchemaStart);
+$standingCreate = strpos($standingSchema, 'CREATE TABLE IF NOT EXISTS chess_coach_standing');
+$standingMigrate = strpos($standingSchema,
+    "chess_schema_column(\$conn, 'chess_coach_standing', 'was_coach', 'TINYINT(1) NOT NULL DEFAULT 0', 'status')");
+$standingBackfill = strpos($standingSchema, 'INSERT IGNORE INTO chess_coach_standing');
+$assert($standingCreate !== false && $standingMigrate !== false && $standingBackfill !== false
+    && $standingCreate < $standingMigrate && $standingMigrate < $standingBackfill,
+    '旧资格表先补 was_coach 列，再回填教练资格，避免统计查询引用缺列');
+
 $appListStart = strpos($guard, 'function chess_app_list(');
 $appList = substr($guard, $appListStart,
     strpos($guard, 'function chess_app_decide(', $appListStart) - $appListStart);

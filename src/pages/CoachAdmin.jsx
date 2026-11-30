@@ -6,6 +6,8 @@ import {
   logoutCoachAdmin,
   getCoachApplications,
   getCoachUsers,
+  getAllCoachUsers,
+  buildCoachUsersCsv,
   decideCoachApplication,
   getCoachComplaints,
   decideCoachComplaint,
@@ -64,6 +66,12 @@ const STATUS_TEXT = {
   pending: "待审",
   approved: "已通过",
   rejected: "已驳回",
+};
+
+const COACH_STATUS_TEXT = {
+  active: "现任教练",
+  revoked: "教练资格已撤销",
+  none: "非教练",
 };
 
 const COMPLAINT_FILTERS = [
@@ -409,6 +417,69 @@ function choiceText(value, labels) {
     .join("、");
 }
 
+const COACH_USER_CSV_HEADERS = [
+  "用户ID", "昵称", "邮箱", "注册时间", "最近活跃时间", "等级分", "是否管理员", "教练状态", "申请状态",
+  "教练头衔", "教练 Elo", "教龄（年）", "一句话简介", "授课方向", "每小时费率（元）", "授课语言", "可上课时段",
+  "找教练偏好基础", "学习目标", "上课方式", "偏好授课语言", "偏好时段", "偏好时区",
+  "预算下限（元）", "预算上限（元）", "允许教练联系", "偏好自我介绍", "详细时间说明", "偏好更新时间",
+  "开课数", "教过学员数", "参加课堂数", "最近入课时间",
+];
+
+function coachUserCsvRow(user) {
+  const profile = user.profile || {};
+  const hasPreference = Boolean(user.coach_preference);
+  const preference = user.coach_preference || {};
+  const activity = user.activity || {};
+  return [
+    user.id,
+    user.nickname || "",
+    user.email || "",
+    user.joined_at || "",
+    user.last_seen_at || "",
+    user.rating ?? "",
+    user.is_admin ? "是" : "否",
+    COACH_STATUS_TEXT[user.coach_status] || user.coach_status || "",
+    STATUS_TEXT[user.application_status] || user.application_status || "",
+    profile.title || "",
+    profile.elo ?? "",
+    profile.years ?? "",
+    profile.tagline || "",
+    profile.teaching_focus || "",
+    profile.hourly_rate_cny ?? "",
+    choiceText(profile.language, { zh: "中文", en: "英文", zh_en: "中英都行" }),
+    choiceText(profile.slots, { wk_ev: "工作日晚间", wkend_am: "周末上午", wkend_pm: "周末下午", wkend_ev: "周末晚上" }),
+    USER_LEVEL_TEXT[preference.level] || preference.level || "",
+    choiceText(preference.goals, USER_GOAL_TEXT),
+    choiceText(preference.formats, USER_FORMAT_TEXT),
+    choiceText(preference.language, { zh: "中文", en: "英文", zh_en: "中英都行" }),
+    choiceText(preference.slots, USER_SLOT_TEXT),
+    USER_TIMEZONE_TEXT[preference.timezone] || preference.timezone || "",
+    preference.budget_min_cny ?? "",
+    preference.budget_max_cny ?? "",
+    hasPreference ? (preference.contact_ok ? "是" : "否") : "",
+    preference.note || "",
+    preference.schedule_note || "",
+    preference.updated_at || "",
+    activity.classes_taught ?? 0,
+    activity.students_taught ?? 0,
+    activity.classes_attended ?? 0,
+    activity.last_class_at || "",
+  ];
+}
+
+function downloadCoachUsersCsv(users) {
+  const csv = buildCoachUsersCsv([COACH_USER_CSV_HEADERS, ...users.map(coachUserCsvRow)]);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `coach-users-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function UserRow({ user, role }) {
   const profile = user.profile || {};
   const learning = user.learning || {};
@@ -504,6 +575,7 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const requestRef = useRef(0);
   const abortRef = useRef(null);
@@ -540,7 +612,23 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
     };
   }, [loadUsers, refreshKey, externalRefreshKey]);
 
+  const exportUsers = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setError("");
+    try {
+      const users = await getAllCoachUsers({ role, query: appliedQuery });
+      downloadCoachUsersCsv(users);
+    } catch (err) {
+      if (err.status === 401) onExpire("登录状态已失效，请重新登录");
+      else setError(errorText(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const counts = data?.counts || {};
+  const hasStats = data !== null;
   const users = Array.isArray(data?.users) ? data.users : [];
   const pagination = data?.pagination || { page: 1, pages: 0, total: 0 };
   const cards = [
@@ -560,19 +648,23 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
         {cards.map(([label, value, hint]) => (
           <div className="coa-user-stat" key={label}>
             <span>{label}</span>
-            <strong>{loading && !data ? "—" : (value ?? 0)}</strong>
+            <strong>{hasStats ? (value ?? 0) : "—"}</strong>
             <small>{hint}</small>
           </div>
         ))}
       </div>
       <p className="coa-summary">
-        累计注册 {counts.registered ?? 0} 个账号，其中 {counts.joined_30d ?? 0} 个是近 30 日新注册；
-        已撤销教练 {counts.revoked_coaches ?? 0} 人。
-        {" "}
+        {hasStats ? (
+          <>
+            累计注册 {counts.registered ?? 0} 个账号，其中 {counts.joined_30d ?? 0} 个是近 30 日新注册；
+            已撤销教练 {counts.revoked_coaches ?? 0} 人。
+            {" "}
+          </>
+        ) : "统计暂不可用，请刷新重试。"}
         <button
           type="button"
           className="coa-summary-link"
-          disabled={loading && !data}
+          disabled={!hasStats}
           onClick={() => {
             setRole("pref");
             setQuery("");
@@ -580,7 +672,7 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
             setPage(1);
           }}
         >
-          查看填过找教练偏好的 {counts.with_preferences ?? 0} 人
+          查看填过找教练偏好的 {hasStats ? (counts.with_preferences ?? 0) : "—"} 人
         </button>
       </p>
 
@@ -628,6 +720,15 @@ function UserOverview({ onExpire, refreshKey: externalRefreshKey }) {
           />
           <button type="submit" className="coa-btn" disabled={loading}>搜索</button>
         </div>
+        <button
+          type="button"
+          className="coa-btn coa-export-btn"
+          disabled={exporting}
+          title="按当前筛选条件导出全部页"
+          onClick={exportUsers}
+        >
+          {exporting ? "导出中…" : "导出全部 CSV"}
+        </button>
       </form>
 
       {error && <p className="gb-error" role="alert">{error}</p>}
