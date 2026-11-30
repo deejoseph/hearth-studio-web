@@ -1210,6 +1210,39 @@
       </div>
     </dialog>
 
+    <!-- 课堂作业使用独立棋盘，不移动或覆盖课堂主棋盘。 -->
+    <dialog class="dialog class-homework-dialog" id="class-homework-dialog" aria-labelledby="class-homework-dialog-title">
+      <div class="tactics-dialog-head">
+        <div>
+          <p class="learn-step" data-homework-note>课堂练习与讲课互不干扰</p>
+          <h2 class="dialog-title" id="class-homework-dialog-title" data-homework-title>课堂作业</h2>
+        </div>
+        <div class="class-homework-actions">
+          <button class="btn btn-ghost btn-sm" data-homework-refresh type="button">刷新进度</button>
+          <button class="btn btn-ghost btn-sm" data-homework-close type="button">关闭作业</button>
+        </div>
+      </div>
+      <div class="class-homework-layout">
+        <div class="class-homework-side" data-homework-panel>
+          <section class="class-homework-assign" data-homework-teacher hidden>
+            <label>作业名称<input data-homework-title-input type="text" maxlength="120" placeholder="例如：课后口诀练习" /></label>
+            <label>选择题单<select data-homework-source></select></label>
+            <button class="btn btn-primary btn-block" data-homework-assign type="button">布置作业</button>
+          </section>
+          <p class="class-homework-summary" data-homework-summary></p>
+          <div class="class-homework-problems" data-homework-problems></div>
+          <section class="class-homework-students" data-homework-students hidden></section>
+        </div>
+        <section class="class-homework-workspace" data-homework-workspace hidden>
+          <p class="class-homework-prompt" data-homework-prompt></p>
+          <div class="board class-homework-board board-frame" data-homework-board></div>
+          <p class="class-homework-feedback" data-homework-feedback role="status" aria-live="polite"></p>
+          <p class="class-homework-answer" data-homework-answer></p>
+          <div class="class-homework-promotion" data-homework-promotion hidden></div>
+        </section>
+      </div>
+    </dialog>
+
     <!-- 自学教程的正文由 src/ui/learnPanel.js 按 game/learnContent.js 填进来：
          教程对所有人开放，不经过教练资格那一道门。 -->
     <dialog class="dialog learn-dialog" id="learn-dialog" aria-labelledby="learn-dialog-title">

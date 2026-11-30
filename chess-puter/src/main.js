@@ -95,6 +95,7 @@ import { mountReviewPanel, mountReviewProgress } from './ui/reviewPanel.js';
 import { saveReviewProblems } from './game/tacticsStore.js';
 import { syncProgress } from './game/progressSync.js';
 import { mountTacticsPanel } from './ui/tacticsPanel.js';
+import { mountClassHomework } from './ui/classHomework.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
 import { normalizeBoardStyle, normalizePieceStyle, setPieceStyle } from './game/appearance.js';
@@ -1576,6 +1577,7 @@ let tacticsMode = false;
 let tacticsReturn = null;
 let tacticsViewColor = 'w';
 let tacticsHeading = null;
+let classHomework = null;
 let learnPanel = null;
 
 function refreshLearningPanels() {
@@ -4406,6 +4408,7 @@ function enterClassIdle() {
   stopClassPolling();
   clearTimeout(classAnnotTimer);
   classSession.reset();
+  classHomework?.reset();
   classUiState = 'idle';
   classAppliedSeq = 0;
   classSentSan = null;
@@ -4548,6 +4551,7 @@ function sitInClass(cls) {
   // lands on the live position and fills in the scoresheet at the same time.
   rebuildClass(cls);
   startClassPolling();
+  classHomework?.refreshCard();
   updateClassRoster();
   updateModeUi();
   renderAll();
@@ -4693,6 +4697,7 @@ function endClass() {
   if (classUiState === 'ended') return;
   stopClassPolling();
   clearTimeout(classAnnotTimer);
+  classHomework?.reset();
   classUiState = 'ended';
   finishPromotion(null);
   clearSelection();
@@ -5192,6 +5197,17 @@ function teacherBlocked() {
   const state = coachApp?.state() ?? null;
   return state !== null && state !== 'approved';
 }
+
+classHomework = mountClassHomework({
+  roots: [els.classActive, els.classStudentPanel],
+  dialog: $('class-homework-dialog'),
+  getCode: () => classSession.code,
+  getIsTeacher: () => classSession.isTeacher,
+  getCurrentProblems: () => tacticsPanel?.getState().problems?.length
+    ? tacticsPanel.getState().problems
+    : BASIC_PROBLEMS,
+  showToast,
+});
 
 /** 国象自学教程：左边常驻的一张小卡，人人可看，不经过任何资格门。 */
 learnPanel = mountLearnPanel({

@@ -128,11 +128,23 @@ function renderPattern(source) {
   match = source.match(/^第\s*(\d+)\s*回合$/);
   if (match) return `Move ${match[1]}`;
 
-  match = source.match(/^第\s*(\d+)\s*[道题]$/);
+  match = source.match(/^第\s*(\d+)\s*题$/);
   if (match) return `Puzzle ${match[1]}`;
 
   match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*题$/);
   if (match) return `Puzzle ${match[1]} / ${match[2]}`;
+
+  match = source.match(/^(\d+)\s*\/\s*(\d+)\s*题$/);
+  if (match) return `${match[1]} / ${match[2]} problems`;
+
+  match = source.match(/^本次作业\s*(\d+)\s*题\s*·\s*重新布置会开始一份新记录$/);
+  if (match) return `${countLabel(match[1], 'problem')} in this assignment · assigning again starts a new record`;
+
+  match = source.match(/^本次作业\s*(\d+)\s*题\s*·\s*你已完成\s*(\d+)\s*题$/);
+  if (match) return `${countLabel(match[1], 'problem')} in this assignment · you completed ${match[2]}`;
+
+  match = source.match(/^答案：(.+)$/);
+  if (match) return `Solution: ${match[1]}`;
 
   match = source.match(/^(\d+)\s*\/\s*(\d+)\s*道$/);
   if (match) return `${match[1]} / ${match[2]}`;

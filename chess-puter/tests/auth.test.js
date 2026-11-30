@@ -155,6 +155,7 @@ describe('problemText', () => {
       'bad_class_code', 'no_such_class', 'class_closed', 'not_class_member',
       'not_teacher', 'teacher_no_hand', 'no_permission', 'already_approved',
       'bad_action', 'bad_move', 'bad_player_id', 'stale',
+      'bad_homework', 'no_such_homework', 'bad_homework_attempt', 'stale_homework_attempt',
     ];
     // Every code but 'server' has to say something the fallback does not,
     // because 'server' is exactly what the fallback says.

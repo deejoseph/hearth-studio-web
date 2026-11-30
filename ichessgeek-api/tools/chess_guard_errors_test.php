@@ -32,6 +32,10 @@ $statuses = [
     'stale_class_move' => 409,
     'bad_approve' => 400,
     'teacher_unavailable' => 409,
+    'bad_homework' => 400,
+    'no_such_homework' => 404,
+    'bad_homework_attempt' => 400,
+    'stale_homework_attempt' => 409,
     'bad_budget' => 400,
     'long_schedule' => 400,
     'bad_schedule' => 400,
@@ -385,6 +389,8 @@ $assert(strpos($complaintSchema, '[$hasReporterHash] = $inspect();') > strpos($c
 $htaccess = (string) file_get_contents(__DIR__ . '/../v1/.htaccess');
 $assert(strpos($htaccess, 'chess_coach_complaint_core') !== false,
     '申诉核心文件已加入直接访问拒绝名单');
+$assert(strpos($htaccess, 'chess_class_homework_core') !== false,
+    '课堂作业核心文件已加入直接访问拒绝名单');
 
 if ($failures) {
     fwrite(STDERR, implode(PHP_EOL, $failures) . PHP_EOL);

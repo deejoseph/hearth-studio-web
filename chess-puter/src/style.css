@@ -932,6 +932,148 @@ svg.lucide {
   margin-top: 18px;
 }
 
+.dialog.class-homework-dialog {
+  width: min(96vw, 1060px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 16px;
+  text-align: left;
+}
+
+.dialog.class-homework-dialog [hidden] {
+  display: none !important;
+}
+
+.class-homework-actions,
+.class-homework-layout,
+.class-homework-promotion {
+  display: flex;
+  gap: 8px;
+}
+
+.class-homework-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.class-homework-layout {
+  flex-direction: column;
+  gap: 16px;
+}
+
+.class-homework-workspace {
+  order: -1;
+  min-width: 0;
+}
+
+.dialog.class-homework-dialog .class-homework-board {
+  width: min(100%, 520px, calc(100dvh - 200px));
+  min-width: min(100%, 280px, calc(100dvh - 180px));
+  margin: 0 auto;
+}
+
+.class-homework-side {
+  min-width: 0;
+}
+
+.class-homework-assign {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.class-homework-assign label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.86rem;
+}
+
+.class-homework-assign input,
+.class-homework-assign select {
+  width: 100%;
+}
+
+.class-homework-summary,
+.class-homework-prompt,
+.class-homework-feedback,
+.class-homework-answer {
+  margin: 10px 0;
+}
+
+.class-homework-problems {
+  display: grid;
+  gap: 6px;
+}
+
+.class-homework-problem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.class-homework-problem.selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.class-homework-problem small,
+.class-homework-feedback.is-correct {
+  color: var(--good);
+}
+
+.class-homework-feedback.is-error {
+  color: var(--danger);
+}
+
+.class-homework-student {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.class-homework-open {
+  margin-top: 10px;
+}
+
+@media (min-width: 760px) {
+  .dialog.class-homework-dialog {
+    padding: 20px;
+  }
+
+  .class-homework-layout {
+    display: grid;
+    grid-template-columns: minmax(250px, 330px) minmax(320px, 520px);
+    justify-content: center;
+    align-items: start;
+  }
+
+  .class-homework-workspace {
+    order: 0;
+  }
+
+  .class-homework-side {
+    max-height: min(72dvh, 700px);
+    overflow-y: auto;
+  }
+
+  .dialog.class-homework-dialog .class-homework-board {
+    width: min(100%, calc(100dvh - 180px), 520px);
+  }
+}
+
 .dialog.tactics-dialog {
   width: min(96vw, 1120px);
   padding: 20px;

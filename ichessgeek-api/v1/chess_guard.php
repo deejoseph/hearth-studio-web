@@ -110,6 +110,12 @@ const CHESS_ERRORS = [
     'nothing_to_undo' => ['主线已经没有可以撤回的走法了', 409],
     'bad_branch' => ['这条支线的起点或走法不对', 400],
 
+    // 课堂课后作业。题单内容只留在课堂成员之间，错误日志不记录题目正文。
+    'bad_homework' => ['作业标题或题目内容不对，请检查后再布置', 400],
+    'no_such_homework' => ['这个课堂还没有这份作业', 404],
+    'bad_homework_attempt' => ['这次作答的题目或走法格式不对', 400],
+    'stale_homework_attempt' => ['作业或作答进度已经变了，请刷新后再试', 409],
+
     // 已保存题单的只读分享。链接本身是高熵凭证，失效统一说没找到。
     'bad_courseware' => ['这份题单分享请求不对，请重新打开链接', 400],
     'no_such_courseware' => ['没有这份分享题单，可能已被撤销或更换链接', 404],
@@ -1150,6 +1156,26 @@ function chess_class_schema($conn) {
         UNIQUE KEY uq_class_seq (class_id, seq),
         INDEX idx_class_events (class_id, seq)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // 作业独立于事件表：课堂 reset 会截断事件，但不能把已布置的作业弄丢。
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_class_homework (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        class_id INT NOT NULL,
+        title VARCHAR(120) NOT NULL,
+        problems MEDIUMTEXT NOT NULL,
+        created_by INT NOT NULL,
+        created_at DATETIME NOT NULL,
+        INDEX idx_class_homework (class_id, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_class_homework_progress (
+        homework_id INT NOT NULL,
+        player_id INT NOT NULL,
+        problem_index INT NOT NULL,
+        attempts INT NOT NULL DEFAULT 0,
+        solved TINYINT(1) NOT NULL DEFAULT 0,
+        updated_at DATETIME NOT NULL,
+        PRIMARY KEY (homework_id, player_id, problem_index),
+        INDEX idx_homework_player (homework_id, player_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $ready = true;
 }
 
@@ -1371,6 +1397,246 @@ function chess_class_close($conn, $classId, $expectSeq) {
     $affected = $stmt->affected_rows;
     $stmt->close();
     return $ok && $affected === 1;
+}
+
+/* --------------------------------------------------------------------------
+ * 课堂课后作业。规则判定在 chess_class_homework_core.php；这里只负责取行、
+ * 保留最近二十次布置、原子累加作答次数，以及构造按角色收窄的视图。
+ * ------------------------------------------------------------------------ */
+
+function chess_class_homework_latest($conn, $classId, $lock = false) {
+    chess_class_schema($conn);
+    $sql = "SELECT id, class_id, title, problems, created_by, created_at
+        FROM chess_class_homework WHERE class_id = ? ORDER BY id DESC LIMIT 1";
+    if ($lock) {
+        $sql .= ' FOR UPDATE';
+    }
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) throw new RuntimeException('class homework prepare failed');
+    $stmt->bind_param('i', $classId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework read failed');
+    }
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row) {
+        return null;
+    }
+    $row['id'] = (int) $row['id'];
+    $row['class_id'] = (int) $row['class_id'];
+    $row['created_by'] = (int) $row['created_by'];
+    return $row;
+}
+
+function chess_class_homework_find($conn, $classId, $homeworkId, $lock = false) {
+    chess_class_schema($conn);
+    $sql = "SELECT id, class_id, title, problems, created_by, created_at
+        FROM chess_class_homework WHERE class_id = ? AND id = ? LIMIT 1";
+    if ($lock) {
+        $sql .= ' FOR UPDATE';
+    }
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) throw new RuntimeException('class homework prepare failed');
+    $stmt->bind_param('ii', $classId, $homeworkId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework read failed');
+    }
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row) {
+        return null;
+    }
+    $row['id'] = (int) $row['id'];
+    $row['class_id'] = (int) $row['class_id'];
+    $row['created_by'] = (int) $row['created_by'];
+    return $row;
+}
+
+function chess_class_homework_progress_rows($conn, $homeworkId, $playerId = null) {
+    chess_class_schema($conn);
+    if ($playerId === null) {
+        $stmt = $conn->prepare("SELECT homework_id, player_id, problem_index, attempts, solved, updated_at
+            FROM chess_class_homework_progress WHERE homework_id = ?
+            ORDER BY player_id ASC, problem_index ASC");
+        if (!$stmt) throw new RuntimeException('class homework progress prepare failed');
+        $stmt->bind_param('i', $homeworkId);
+    } else {
+        $stmt = $conn->prepare("SELECT homework_id, player_id, problem_index, attempts, solved, updated_at
+            FROM chess_class_homework_progress WHERE homework_id = ? AND player_id = ?
+            ORDER BY problem_index ASC");
+        if (!$stmt) throw new RuntimeException('class homework progress prepare failed');
+        $stmt->bind_param('ii', $homeworkId, $playerId);
+    }
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework progress read failed');
+    }
+    $rows = [];
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $row['homework_id'] = (int) $row['homework_id'];
+        $row['player_id'] = (int) $row['player_id'];
+        $row['problem_index'] = (int) $row['problem_index'];
+        $row['attempts'] = (int) $row['attempts'];
+        $row['solved'] = (int) $row['solved'];
+        $rows[] = $row;
+    }
+    $stmt->close();
+    return $rows;
+}
+
+function chess_class_homework_progress_for_update($conn, $homeworkId, $playerId, $problemIndex) {
+    $stmt = $conn->prepare("SELECT attempts, solved FROM chess_class_homework_progress
+        WHERE homework_id = ? AND player_id = ? AND problem_index = ? LIMIT 1 FOR UPDATE");
+    if (!$stmt) throw new RuntimeException('class homework progress prepare failed');
+    $stmt->bind_param('iii', $homeworkId, $playerId, $problemIndex);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework progress read failed');
+    }
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return $row ? ['attempts' => (int) $row['attempts'], 'solved' => (int) $row['solved']] : null;
+}
+
+function chess_class_homework_decode_problems($json) {
+    if (!function_exists('chess_class_homework_problems')) {
+        throw new RuntimeException('class homework rules unavailable');
+    }
+    $decoded = json_decode((string) $json, true);
+    $checked = chess_class_homework_problems($decoded);
+    if ($checked['err'] !== null) {
+        // 不把题单正文或 JSON 解析细节写进日志。
+        throw new RuntimeException('stored class homework is invalid');
+    }
+    return $checked['problems'];
+}
+
+/** 构造作业视图；学生只拿自己的逐题进度，教师只拿学生完成题数。 */
+function chess_class_homework_view($conn, array $homework, $viewerId, $isTeacher) {
+    $problems = chess_class_homework_decode_problems($homework['problems']);
+    $view = [
+        'id' => (int) $homework['id'],
+        'title' => (string) $homework['title'],
+        'problems' => $problems,
+        'created_at' => (string) $homework['created_at'],
+        'progress' => [],
+    ];
+    if (!$isTeacher) {
+        $student = chess_class_homework_student_view(
+            $problems,
+            chess_class_homework_progress_rows($conn, (int) $homework['id'], (int) $viewerId)
+        );
+        $view['problems'] = $student['problems'];
+        $view['progress'] = $student['progress'];
+        return $view;
+    }
+
+    $stmt = $conn->prepare("SELECT cm.player_id, p.nickname, hp.problem_index, hp.solved
+        FROM chess_class_members cm
+        JOIN chess_players p ON p.id = cm.player_id
+        LEFT JOIN chess_class_homework_progress hp
+            ON hp.homework_id = ? AND hp.player_id = cm.player_id
+        WHERE cm.class_id = ? AND cm.role = 'student'
+        ORDER BY cm.joined_at ASC, cm.id ASC, hp.problem_index ASC");
+    if (!$stmt) throw new RuntimeException('class homework students prepare failed');
+    $homeworkId = (int) $homework['id'];
+    $classId = (int) $homework['class_id'];
+    $stmt->bind_param('ii', $homeworkId, $classId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework students read failed');
+    }
+    $students = [];
+    $solved = [];
+    $total = count($problems);
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $playerId = (int) $row['player_id'];
+        if (!isset($students[$playerId])) {
+            $students[$playerId] = [
+                'id' => $playerId,
+                'nickname' => (string) $row['nickname'],
+                'solved' => 0,
+                'total' => $total,
+            ];
+        }
+        if ($row['problem_index'] !== null && chess_class_homework_state_solved($row['solved'])) {
+            $problemIndex = (int) $row['problem_index'];
+            if ($problemIndex >= 0 && $problemIndex < $total && !isset($solved[$playerId][$problemIndex])) {
+                $solved[$playerId][$problemIndex] = true;
+                $students[$playerId]['solved']++;
+            }
+        }
+    }
+    $stmt->close();
+    $view['students'] = array_values($students);
+    return $view;
+}
+
+function chess_class_homework_insert($conn, $classId, $title, $problemsJson, $playerId) {
+    chess_class_schema($conn);
+    $stmt = $conn->prepare("INSERT INTO chess_class_homework
+        (class_id, title, problems, created_by, created_at) VALUES (?, ?, ?, ?, NOW())");
+    if (!$stmt) throw new RuntimeException('class homework prepare failed');
+    $stmt->bind_param('issi', $classId, $title, $problemsJson, $playerId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework insert failed');
+    }
+    $id = (int) $conn->insert_id;
+    $stmt->close();
+
+    // 第二十一条开始挤掉最旧的布置；旧进度也一起删，避免留下孤立行。
+    $stmt = $conn->prepare("SELECT id FROM chess_class_homework
+        WHERE class_id = ? ORDER BY id DESC LIMIT 20, 1");
+    if (!$stmt) throw new RuntimeException('class homework prune prepare failed');
+    $stmt->bind_param('i', $classId);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework prune read failed');
+    }
+    $cutoff = $stmt->get_result()->fetch_row();
+    $stmt->close();
+    if ($cutoff) {
+        $cutoffId = (int) $cutoff[0];
+        $stmt = $conn->prepare("DELETE FROM chess_class_homework_progress
+            WHERE homework_id IN (SELECT id FROM chess_class_homework WHERE class_id = ? AND id <= ?)");
+        if (!$stmt) throw new RuntimeException('class homework progress prune prepare failed');
+        $stmt->bind_param('ii', $classId, $cutoffId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new RuntimeException('class homework progress prune failed');
+        }
+        $stmt->close();
+        $stmt = $conn->prepare("DELETE FROM chess_class_homework WHERE class_id = ? AND id <= ?");
+        if (!$stmt) throw new RuntimeException('class homework prune prepare failed');
+        $stmt->bind_param('ii', $classId, $cutoffId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new RuntimeException('class homework prune failed');
+        }
+        $stmt->close();
+    }
+    return $id;
+}
+
+/** 一次作答只原子加一次 attempts；state 由规则层编码完成位和下一手索引。 */
+function chess_class_homework_record_attempt($conn, $homeworkId, $playerId, $problemIndex, $state) {
+    $stmt = $conn->prepare("INSERT INTO chess_class_homework_progress
+        (homework_id, player_id, problem_index, attempts, solved, updated_at)
+        VALUES (?, ?, ?, 1, ?, NOW())
+        ON DUPLICATE KEY UPDATE attempts = attempts + 1, solved = VALUES(solved), updated_at = NOW()");
+    if (!$stmt) throw new RuntimeException('class homework attempt prepare failed');
+    $stmt->bind_param('iiii', $homeworkId, $playerId, $problemIndex, $state);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('class homework attempt write failed');
+    }
+    $stmt->close();
+    return true;
 }
 
 /* --------------------------------------------------------------------------

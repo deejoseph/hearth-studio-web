@@ -74,6 +74,10 @@ const PROBLEM_TEXT = {
   bad_move: '这一步看着不像一步棋，请重新走。',
   bad_player_id: '请选择一位课堂里的学生。',
   stale: '课堂已经往前走了，请等棋盘同步后再试。',
+  bad_homework: '这份作业的内容不对，请老师重新布置。',
+  no_such_homework: '这份作业已经不存在，请老师重新布置。',
+  bad_homework_attempt: '这一步不能作为作业答案提交，请重新选择。',
+  stale_homework_attempt: '作业刚有更新，请按刷新后的进度继续。',
 
   // 教练偏好。后端回这些 code 时还会带一个 field（哪一组不对），面板按它亮红框。
   bad_pref: '有一项没选上，或者选得比上限还多。',

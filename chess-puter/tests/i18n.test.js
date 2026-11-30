@@ -127,6 +127,20 @@ describe('interface language', () => {
     expect(detectLanguage()).toBe('zh');
   });
 
+  it('translates class homework labels and generated sentences', () => {
+    setLanguage('en', { persist: false });
+    expect(translateText('课堂作业')).toBe('Class Homework');
+    expect(translateText('第 3 题')).toBe('Puzzle 3');
+    expect(translateText('1 / 2 题')).toBe('1 / 2 problems');
+    expect(translateText('本次作业 2 题 · 重新布置会开始一份新记录'))
+      .toBe('2 problems in this assignment · assigning again starts a new record');
+    expect(translateText('本次作业 2 题 · 你已完成 1 题'))
+      .toBe('2 problems in this assignment · you completed 1');
+    expect(translateText('答案：e2e4 → e7e5')).toBe('Solution: e2e4 → e7e5');
+    expect(translateText('这份作业的内容不对，请老师重新布置。'))
+      .toBe('The homework content is invalid. Ask the teacher to assign it again.');
+  });
+
   it('leaves technical chess notation untouched', () => {
     setLanguage('en', { persist: false });
     expect(translateText('1. e4 e5 2. Nf3 Nc6')).toBe('1. e4 e5 2. Nf3 Nc6');
