@@ -108,4 +108,10 @@ describe('首页体验契约', () => {
     expect(main).toContain('identifyOpening(gameOrigin, game.history())');
     expect(css).toContain('.opening-row {');
   });
+
+  it('英文界面显示官方开局名，不靠词典逐条覆盖中文族名', () => {
+    expect(main).toContain("import { fillText, getLanguage, initI18n");
+    expect(main).toContain(': getLanguage() === \'en\' ? opening.officialName : opening.name;');
+    expect(main).toContain("window.addEventListener('chess-language-change', renderOpening);");
+  });
 });

@@ -110,7 +110,7 @@ import { identifyOpening } from './game/opening.js';
 import { BASIC_PROBLEMS } from './game/basicProblems.js';
 import { learnTopic } from './game/learnContent.js';
 import { track } from './analytics.js';
-import { fillText, initI18n, setUserText, translateText, translateUserText, userText } from './i18n.js';
+import { fillText, getLanguage, initI18n, setUserText, translateText, translateUserText, userText } from './i18n.js';
 import {
   appendToBranch,
   branchAt,
@@ -1310,10 +1310,15 @@ function clearAnalysis() {
 function renderOpening() {
   const opening = identifyOpening(gameOrigin, game.history());
   els.openingCode.textContent = opening?.eco || '—';
-  els.openingName.textContent = opening?.name || '尚未识别';
+  // 开局名按当前语言取：英文界面直接用官方名，不靠反向词典逐条覆盖上百个开局族名。
+  const label = !opening ? '尚未识别'
+    : getLanguage() === 'en' ? opening.officialName : opening.name;
+  els.openingName.textContent = label;
   els.openingName.title = opening?.officialName || '';
   els.openingRow.classList.toggle('unrecognized', !opening?.eco);
 }
+
+window.addEventListener('chess-language-change', renderOpening);
 
 /** Called from renderAll, so the engine follows whatever the board shows. */
 function renderAnalysis(plies, position) {
