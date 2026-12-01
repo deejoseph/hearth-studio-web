@@ -16,13 +16,50 @@ const STORAGE_KEY = 'chess-annotations';
 let playerId = null;
 let initialized = false;
 
+function keyFor(id) {
+  return `${STORAGE_KEY}:${id ?? 'guest'}`;
+}
+
 function storageKey() {
-  return `${STORAGE_KEY}:${playerId ?? 'guest'}`;
+  return keyFor(playerId);
+}
+
+/**
+ * 登出期间画的箭头和格子跟着人走进账号桶，画在同一个局面上的以账号那份为准。
+ * 搬完游客桶就空了，所以下一个登录的人不会看到上一位的笔迹。
+ */
+function adoptGuestDrawings(nextId) {
+  const guestKey = keyFor(null);
+  let raw = null;
+  try {
+    raw = localStorage.getItem(guestKey);
+  } catch {
+    return;
+  }
+  if (raw === null) return;
+  try {
+    const guest = JSON.parse(raw);
+    if (guest && typeof guest === 'object' && !Array.isArray(guest)) {
+      let ours = {};
+      try {
+        const current = JSON.parse(localStorage.getItem(keyFor(nextId)));
+        if (current && typeof current === 'object' && !Array.isArray(current)) ours = current;
+      } catch {
+        // 账号那份读不开：当它没有，用游客的顶上。
+      }
+      localStorage.setItem(keyFor(nextId), JSON.stringify({ ...guest, ...ours }));
+    }
+    localStorage.removeItem(guestKey);
+  } catch {
+    // 存储被拦下：游客桶原样留着，下次登录再搬。
+  }
 }
 
 export function setAnnotationPlayer(id) {
   const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (initialized && next === playerId) return;
+  // 只认「游客 → 账号」这一个方向，反向绝不搬。
+  if (playerId === null && next !== null) adoptGuestDrawings(next);
   initialized = true;
   playerId = next;
   try {

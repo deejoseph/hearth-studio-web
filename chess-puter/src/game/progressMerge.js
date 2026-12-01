@@ -91,6 +91,13 @@ function revisionHint(kind, id, value) {
   return 1;
 }
 
+/** 这份快照里有没有真东西 —— 只有空快照才不必为它跑一次同步。 */
+export function hasProgressData(snapshot) {
+  return snapshot.favorites.length > 0 || snapshot.readTopics.length > 0
+    || snapshot.reviewProblems.length > 0 || Object.keys(snapshot.progress).length > 0
+    || Object.keys(snapshot.problemSets).length > 0 || snapshot.userRating !== 1000;
+}
+
 export function prepareProgress(data, { dirty = false } = {}) {
   const source = isMap(data) ? data : {};
   if (isProgressSnapshot(source)) {
@@ -118,10 +125,7 @@ export function prepareProgress(data, { dirty = false } = {}) {
   if (snapshot.userRating !== 1000) {
     snapshot.sync.ratingRevision = latest;
   }
-  const hasData = snapshot.favorites.length > 0 || snapshot.readTopics.length > 0
-    || snapshot.reviewProblems.length > 0 || Object.keys(snapshot.progress).length > 0
-    || Object.keys(snapshot.problemSets).length > 0 || snapshot.userRating !== 1000;
-  snapshot.sync.dirty = Boolean(dirty || hasData);
+  snapshot.sync.dirty = Boolean(dirty || hasProgressData(snapshot));
   return snapshot;
 }
 

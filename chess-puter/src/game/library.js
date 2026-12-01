@@ -16,8 +16,12 @@ let identityVersion = 0;
 let initialized = false;
 let syncState = { code: null, conflicts: [] };
 
+function keyFor(id) {
+  return `${KEY}:${id ?? 'guest'}`;
+}
+
 function storageKey() {
-  return `${KEY}:${playerId ?? 'guest'}`;
+  return keyFor(playerId);
 }
 
 function pendingKey() {
@@ -32,13 +36,67 @@ function clearKey() {
   return `${KEY}:clear:${playerId ?? 'guest'}`;
 }
 
+/**
+ * 游客期间存档的对局并进账号桶，然后搬空游客桶 —— 一次性。
+ * 同一个 id 两边都有时按 revision 取胜的那份，账号在这边删过的棋不借游客的壳回来。
+ * 并进来的对局记进 pending，下一次同步把它们传上服务器，换设备也还在。
+ */
+function adoptGuestLibrary() {
+  const guestKey = keyFor(null);
+  let raw = null;
+  try {
+    raw = localStorage.getItem(guestKey);
+    if (raw === null) return;
+    raw = JSON.parse(raw);
+  } catch {
+    // 读不开 ≠ 没有：游客桶原样留着，下次登录再并。
+    return;
+  }
+  try {
+    if (Array.isArray(raw)) {
+      const clearedAt = clearRevision();
+      const tombstones = loadTombstones();
+      const byId = new Map(loadLibrary().map((entry) => [entry.id, entry]));
+      const fresh = [];
+      for (const item of raw) {
+        const guest = parseEntry(item);
+        if (!guest || guest.revision <= clearedAt) continue;
+        if ((tombstones[guest.id]?.revision ?? 0) >= guest.revision) continue;
+        const mine = byId.get(guest.id);
+        if (mine && mine.revision >= guest.revision) continue;
+        byId.set(guest.id, guest);
+        fresh.push(guest);
+      }
+      const merged = [...byId.values()]
+        .sort((a, b) => b.at - a.at || b.revision - a.revision)
+        .slice(0, MAX_GAMES);
+      if (fresh.length) {
+        writeEntries(merged);
+        const pending = loadPending();
+        for (const entry of fresh) {
+          if ((pending[entry.id]?.revision ?? 0) < entry.revision) pending[entry.id] = entry;
+        }
+        savePending(pending);
+      }
+    }
+    for (const key of [guestKey, `${KEY}:pending:guest`, `${KEY}:deleted:guest`, `${KEY}:clear:guest`]) {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // 存储被拦下：同上，留给下一次。
+  }
+}
+
 export function setLibraryPlayer(id) {
   const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (initialized && next === playerId) return;
+  const wasGuest = playerId === null;
   initialized = true;
   playerId = next;
   identityVersion += 1;
   syncState = { code: null, conflicts: [] };
+  // 只认「游客 → 账号」这一个方向，账号之间、账号退成游客都不搬。
+  if (wasGuest && next !== null) adoptGuestLibrary();
   const store = storage();
   if (!store) return;
   try {

@@ -110,15 +110,24 @@ describe('账号隔离', () => {
     expect(loadProblemSet('A 的题单')).toEqual([{ id: 'a' }]);
   });
 
-  it('未登录只看游客数据，切回账号仍保留原记录', () => {
+  it('游客的收藏跟第一次登录的账号走，账号之间仍不互看', () => {
     setTacticsPlayer(1);
     toggleFavorite('account');
     setTacticsPlayer(null);
     expect(isFavorite('account')).toBe(false);
     toggleFavorite('guest');
     expect(isFavorite('guest')).toBe(true);
+    // 游客 → 账号：两边都在，且并好的那份标了脏，等下一次同步传上去。
     setTacticsPlayer(1);
     expect(isFavorite('account')).toBe(true);
+    expect(isFavorite('guest')).toBe(true);
+    expect(getTacticsProgress().sync.dirty).toBe(true);
+    expect(localStorage.getItem('chess-tactics-store:guest')).toBe(null);
+    // 一次性：搬走之后退出登录不再留下游客那一份。
+    setTacticsPlayer(null);
+    expect(isFavorite('guest')).toBe(false);
+    setTacticsPlayer(2);
+    expect(isFavorite('account')).toBe(false);
     expect(isFavorite('guest')).toBe(false);
   });
 
@@ -167,17 +176,17 @@ describe('复盘题存储', () => {
     expect(getStats().total).toBe(2);
   });
 
-  it('游客与账号各自保存，切回来后仍能读取', () => {
+  it('游客的复盘题并进账号，账号之间仍各自读取', () => {
     saveReviewProblems([{ ...problem, id: 'guest-review' }]);
     setTacticsPlayer(1);
-    expect(getReviewProblems()).toEqual([]);
+    expect(getReviewProblems().map((item) => item.id)).toEqual(['guest-review']);
     saveReviewProblems([{ ...problem, id: 'account-review' }]);
     setTacticsPlayer(2);
     expect(getReviewProblems()).toEqual([]);
     setTacticsPlayer(null);
-    expect(getReviewProblems().map((item) => item.id)).toEqual(['guest-review']);
+    expect(getReviewProblems()).toEqual([]);
     setTacticsPlayer(1);
-    expect(getReviewProblems().map((item) => item.id)).toEqual(['account-review']);
+    expect(getReviewProblems().map((item) => item.id).sort()).toEqual(['account-review', 'guest-review']);
   });
 
   it('补齐旧账号数据缺失的复盘题数组', () => {

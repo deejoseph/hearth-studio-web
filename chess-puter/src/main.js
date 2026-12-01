@@ -1948,7 +1948,12 @@ function saveNow() {
  */
 function restoreGame() {
   const saved = loadGame();
-  if (!saved || saved.mode !== mode) return false;
+  if (!saved) return false;
+  // 存档属于另一种模式：留给切回去的那一次，不能在这儿当坏档删掉。
+  if (saved.mode !== mode) {
+    hasSave = false;
+    return false;
+  }
 
   let ok = true;
   try {

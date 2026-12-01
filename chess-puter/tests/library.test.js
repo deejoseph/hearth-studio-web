@@ -74,14 +74,37 @@ describe('account isolation', () => {
     expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
   });
 
-  it('never shows an account library to a signed-out player', () => {
+  it('moves a signed-out game into the account once, and never again', () => {
     addEntry(valid());
     setLibraryPlayer(null);
     expect(loadLibrary()).toEqual([]);
     addEntry({ ...valid(), id: 'guest' });
     expect(loadLibrary().map((entry) => entry.id)).toEqual(['guest']);
+    // 游客 → 账号：这一盘并进来，并且排进待上传，换设备也还在。
     setLibraryPlayer(1);
-    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1']);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1', 'guest']);
+    expect(store.getItem(GUEST_KEY)).toBe(null);
+    expect(JSON.parse(store.getItem('chess-library:pending:1')).guest).toMatchObject({ id: 'guest' });
+    // 搬完就空了：再登出登录不会凭空多出一盘，也不会送给下一个人。
+    setLibraryPlayer(null);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual([]);
+    setLibraryPlayer(1);
+    expect(loadLibrary().map((entry) => entry.id)).toEqual(['g1', 'guest']);
+    setLibraryPlayer(2);
+    expect(loadLibrary()).toEqual([]);
+  });
+
+  it('does not let a guest copy resurrect a game the account deleted', () => {
+    const g = valid();
+    store.setItem('chess-library:1', JSON.stringify([]));
+    store.setItem('chess-library:deleted:1', JSON.stringify({ g1: { id: 'g1', revision: g.at + 10 } }));
+    store.setItem(GUEST_KEY, JSON.stringify([g]));
+    setLibraryPlayer(null);
+    setLibraryPlayer(1);
+
+    expect(loadLibrary()).toEqual([]);
+    expect(store.getItem(GUEST_KEY)).toBe(null);
+    expect(JSON.parse(store.getItem('chess-library:pending:1') ?? 'null')).toBe(null);
   });
 
   it('removes the old shared cache instead of assigning it to an account', () => {

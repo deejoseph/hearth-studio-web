@@ -35,11 +35,13 @@ describe('account-specific annotations', () => {
     node.annotations.set(FEN, drawing('e4', '#ffeb3b'));
     node._save();
 
+    // 游客 → 账号：登出期间画的那一笔跟人走进账号桶，游客桶当场清空。
     setAnnotationPlayer(101);
     node.refresh();
-    expect(node.annotations.size).toBe(0);
+    expect(node.annotations.get(FEN)).toEqual(drawing('e4', '#ffeb3b'));
     expect(node._render).toHaveBeenCalledOnce();
     expect(node.onEdit).not.toHaveBeenCalled();
+    expect(storage.has('chess-annotations:guest')).toBe(false);
 
     node.annotations.set(FEN, drawing('d4', '#2196f3'));
     node._save();
@@ -47,17 +49,15 @@ describe('account-specific annotations', () => {
     node.refresh();
     expect(node.annotations.size).toBe(0);
 
+    // 搬走之后退出登录不再看得见 —— 那是上一个身份的数据，不是这台设备的。
     setAnnotationPlayer(null);
     node.refresh();
-    expect(node.annotations.get(FEN)).toEqual(drawing('e4', '#ffeb3b'));
+    expect(node.annotations.size).toBe(0);
 
     setAnnotationPlayer(101);
     node.refresh();
     expect(node.annotations.get(FEN)).toEqual(drawing('d4', '#2196f3'));
-    expect([...storage.keys()].sort()).toEqual([
-      'chess-annotations:101',
-      'chess-annotations:guest',
-    ]);
+    expect([...storage.keys()]).toEqual(['chess-annotations:101']);
   });
 
   it('clears only the current account drawings', () => {
@@ -75,9 +75,7 @@ describe('account-specific annotations', () => {
     expect(node.annotations.size).toBe(0);
     expect(storage.has('chess-annotations:101')).toBe(true);
     expect(JSON.parse(storage.get('chess-annotations:101'))).toEqual({});
-    expect(JSON.parse(storage.get('chess-annotations:guest'))).toEqual({
-      [FEN]: drawing('e4', '#ffeb3b'),
-    });
+    expect(storage.has('chess-annotations:guest')).toBe(false);
   });
 
   it('drops the old shared drawings on first identity setup without touching guest data', async () => {

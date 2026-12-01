@@ -51,13 +51,16 @@ function browserTimers() {
 }
 
 describe('跨设备进度同步', () => {
-  it('游客只留本地，不发请求，也不把游客数据带给新登录账号', async () => {
+  it('游客只留本地、不发请求，但会跟第一次登录的账号一起并进去', async () => {
     toggleFavorite('guest');
     const fetchImpl = vi.fn();
     expect((await syncProgress({ fetchImpl })).status).toBe('local');
     expect(fetchImpl).not.toHaveBeenCalled();
     setTacticsPlayer(1);
-    expect(getTacticsProgress().favorites).toEqual([]);
+    // 迁移只写本地并标脏：上传要等下一次同步，切换身份本身不发请求。
+    expect(getTacticsProgress().favorites).toEqual(['guest']);
+    expect(getTacticsProgress().sync.dirty).toBe(true);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('游客进度修改不会自动发请求', async () => {

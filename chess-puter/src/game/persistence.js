@@ -19,13 +19,41 @@ const MAX_PLIES = 1000;
 let playerId = null;
 let initialized = false;
 
+function keyFor(id) {
+  return `${KEY}:${id ?? 'guest'}`;
+}
+
 function storageKey() {
-  return `${KEY}:${playerId ?? 'guest'}`;
+  return keyFor(playerId);
+}
+
+/**
+ * 登出期间下的那盘棋跟着人走进账号桶，只此一回：搬完游客桶就空了。
+ * 账号自己已经有存档时以账号为准 —— 那一盘比游客时期的一次点击更值钱。
+ */
+function adoptGuestSave(nextId) {
+  const store = storage();
+  if (!store) return;
+  const guestKey = keyFor(null);
+  try {
+    const raw = store.getItem(guestKey);
+    if (raw === null) return;
+    const guest = parseSavedGame(JSON.parse(raw));
+    // 原样搬，不按解析结果重写：存档在盘上是走法元组的紧凑写法，解析后的对象不是。
+    if (guest && store.getItem(keyFor(nextId)) === null) {
+      store.setItem(keyFor(nextId), raw);
+    }
+    store.removeItem(guestKey);
+  } catch {
+    // 存储被拦下：游客桶原样留着，下次登录再搬。
+  }
 }
 
 export function setGamePlayer(id) {
   const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (initialized && next === playerId) return;
+  // 只认「游客 → 账号」这一个方向，反向绝不搬，免得把账号的对局塞给下一个人。
+  if (playerId === null && next !== null) adoptGuestSave(next);
   initialized = true;
   playerId = next;
   try {

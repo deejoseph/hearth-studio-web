@@ -10,9 +10,11 @@
 
 import {
   emptyProgress,
+  hasProgressData,
   isProgressSnapshot,
   markProgressDeleted,
   markProgressRecord,
+  mergeProgress,
   mergeServerProgress,
   nextProgressRevision,
   prepareProgress,
@@ -37,16 +39,51 @@ export function subscribeTacticsStore(listener) {
   return () => listeners.delete(listener);
 }
 
+function keyFor(id) {
+  return `${STORAGE_KEY}:${id ?? 'guest'}`;
+}
+
 function storageKey() {
-  return `${STORAGE_KEY}:${playerId ?? 'guest'}`;
+  return keyFor(playerId);
+}
+
+/**
+ * 游客期间做的题并进账号桶：走的是服务端那套按 revision 合并的规则，
+ * 所以两边都答过的题只留多的一次，谁也不会把对方抹掉。
+ * 搬完游客桶就空了；saveStore 会标脏并通知同步，练习记录下一轮就传上服务器。
+ */
+function adoptGuestProgress() {
+  const guestKey = keyFor(null);
+  let raw = null;
+  try {
+    raw = localStorage.getItem(guestKey);
+    if (raw === null) return;
+    raw = JSON.parse(raw);
+  } catch {
+    // 读不开 ≠ 没有：游客桶原样留着，下次登录再并。
+    return;
+  }
+  try {
+    const guest = prepareProgress(raw);
+    if (hasProgressData(guest) || guest.sync.dirty) {
+      const merged = mergeProgress(getTacticsProgress(), guest);
+      saveStore(merged.snapshot);
+    }
+    localStorage.removeItem(guestKey);
+  } catch {
+    // 存储被拦下：同上，留给下一次。
+  }
 }
 
 export function setTacticsPlayer(id) {
   const next = Number.isSafeInteger(id) && id > 0 ? String(id) : null;
   if (initialized && next === playerId) return;
+  const wasGuest = playerId === null;
   initialized = true;
   playerId = next;
   identityVersion += 1;
+  // 只认「游客 → 账号」这一个方向，账号之间、账号退成游客都不搬。
+  if (wasGuest && next !== null) adoptGuestProgress();
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {

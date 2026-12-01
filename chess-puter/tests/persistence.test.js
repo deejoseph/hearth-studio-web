@@ -140,25 +140,34 @@ describe('reading a saved game', () => {
 });
 
 describe('account-specific game saves', () => {
-  it('keeps guest and signed-in games in separate buckets', () => {
+  it('carries the guest save into the account and keeps accounts apart', () => {
     saveGame(game('w', 'e4'));
     setGamePlayer(101);
     saveGame(game('b', 'd4'));
     setGamePlayer(202);
 
     expect(loadGame()).toBe(null);
-    expect([...storage.keys()].sort()).toEqual([
-      'chess-game:101',
-      'chess-game:guest',
-    ]);
+    expect([...storage.keys()].sort()).toEqual(['chess-game:101']);
 
     setGamePlayer(101);
     expect(loadGame()).toMatchObject({ myColor: 'b' });
     expect(loadGame().moves[0]).toMatchObject({ from: 'e2', to: 'd4' });
 
+    // 游客那盘已经搬进 101，退出登录不再把它留在设备上。
     setGamePlayer(null);
+    expect(loadGame()).toBe(null);
+  });
+
+  it('takes over the guest save only while the account has none', () => {
+    saveGame(game('w', 'e4'));
+    setGamePlayer(101);
+
     expect(loadGame()).toMatchObject({ myColor: 'w' });
     expect(loadGame().moves[0]).toMatchObject({ from: 'e2', to: 'e4' });
+    expect(storage.has('chess-game:guest')).toBe(false);
+
+    setGamePlayer(null);
+    expect(loadGame()).toBe(null);
   });
 
   it('clears only the current account when a game is discarded', () => {
@@ -171,7 +180,7 @@ describe('account-specific game saves', () => {
     clearGame();
 
     expect(loadGame()).toBe(null);
-    expect(storage.has('chess-game:guest')).toBe(true);
+    expect(storage.has('chess-game:guest')).toBe(false);
     expect(storage.has('chess-game:101')).toBe(true);
     expect(storage.has('chess-game:202')).toBe(false);
   });
@@ -244,9 +253,24 @@ describe('first render after reload', () => {
   });
 
   it.each(['computer', 'local'])('renders the restored %s game without starting over', (mode) => {
-    const { startApp, calls } = harness(mode, { hasSave: true });
+    const { startApp, calls, gate, state } = harness(mode, { hasSave: true });
     startApp();
     expect(calls).toEqual([['restore']]);
+    expect(gate.hidden).toBe(true);
+    // 放行的人照存档那一档走，startApp 不该替他重刷模式标签。
+    expect(state()).toEqual({ mode, modeUi: 0 });
+  });
+
+  // 没确认邮箱的人看到的是讲解模式下摆好的棋盘：动不了子（见 movableColorNow），
+  // 所以不能让他停在电脑模式上等一手永远不会来的回应。存的模式不动，确认后照旧。
+  it.each([[null], [{ id: 1, verified: false }]])('拦下 %j 的启动：换成讲解那盘新棋，并把门禁说明摆出来', (player) => {
+    const { startApp, calls, gate, state } = harness('computer', { hasSave: true, player });
+    startApp();
+    expect(calls).toEqual([['new']]);
+    expect(gate.hidden).toBe(false);
+    expect(gate.textContent).toContain(player ? '邮箱还没确认' : '注册并确认邮箱');
+    // 标签要跟着亮在「讲解」上，否则键还停在存档那一档，看着像棋盘自己死了。
+    expect(state()).toEqual({ mode: 'local', modeUi: 1 });
   });
 
   it('waits for account identity before restoring a game and opening shared courseware', async () => {
