@@ -343,15 +343,21 @@ describe('题库标题语言切换', () => {
 });
 
 describe('公开入口与会话隔离', () => {
+  // 完整题库从 12-02 起要确认过邮箱的账号（见 requirePlayAccess）；教程里的
+  // 「练一练」仍走公开通路，所以下面默认是游客。
+  const VERIFIED = { id: 1, verified: true };
+
   function makeHarness({
     state = 'none', roomCode = null, classCode = null,
     onlineUiState = 'idle', classUiState = 'idle', reviewAnalyzing = false,
+    player = null,
   } = {}) {
     const game = new Chess();
     const mounted = [];
     const toasts = [];
+    const opens = [];
     const harness = new Function(
-      'game', 'BASIC_PROBLEMS', 'learnTopic', 'mounted', 'toasts', 'document',
+      'game', 'BASIC_PROBLEMS', 'learnTopic', 'mounted', 'toasts', 'opens', 'document',
       `let tacticsPanel = null;
        let tacticsMode = false;
        let tacticsReturn = null;
@@ -371,7 +377,10 @@ describe('公开入口与会话隔离', () => {
        const mode = 'local';
        const roomGame = { code: ${JSON.stringify(roomCode)} };
        const classSession = { code: ${JSON.stringify(classCode)} };
-       const account = { player: () => null };
+       const account = {
+         player: () => (${JSON.stringify(player)}),
+         open: (which) => opens.push(which),
+       };
        const coachApp = { state: () => ${JSON.stringify(state)} };
        const saveTacticsReturn = () => { saves++; return { saved: true }; };
        const restoreTacticsReturn = () => {};
@@ -429,6 +438,8 @@ describe('公开入口与会话隔离', () => {
          },
          getFen: () => game.fen(),
        });
+       ${extract('playAccess')}
+       ${extract('requirePlayAccess')}
        ${extract('canManageTactics')}
        ${extract('paintTacticsColumn')}
        ${extract('setTacticsHeading')}
@@ -449,8 +460,9 @@ describe('公开入口与会话隔离', () => {
          reviewIndex: () => reviewIndex,
          lessonMode: () => dialogClasses.has('lesson-mode'),
          dialogOpen: () => dialog.open,
+         opens: () => opens,
        };`,
-    )(game, BASIC_PROBLEMS, learnTopic, mounted, toasts,
+    )(game, BASIC_PROBLEMS, learnTopic, mounted, toasts, opens,
       { body: { classList: { toggle() {} } } });
     return { ...harness, mounted, toasts };
   }
@@ -468,7 +480,7 @@ describe('公开入口与会话隔离', () => {
   });
 
   it('课件里导入题目不覆盖主棋盘，进入练习后才摆题', () => {
-    const harness = makeHarness();
+    const harness = makeHarness({ player: VERIFIED });
     const originalFen = harness.fen();
     harness.mounted[0].setFen('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1');
     expect(harness.fen()).toBe(originalFen);
@@ -520,7 +532,7 @@ describe('公开入口与会话隔离', () => {
   });
 
   it('重开题库会重新载入刚才那道题', () => {
-    const harness = makeHarness();
+    const harness = makeHarness({ player: VERIFIED });
     harness.openPractice('pieces');
     const loads = harness.loads();
     harness.closeTactics();
@@ -528,5 +540,24 @@ describe('公开入口与会话隔离', () => {
     expect(harness.isOpen()).toBe(true);
     expect(harness.selected()).toBe('basic-pieces-pawn');
     expect(harness.loads()).toBe(loads + 1);
+  });
+
+  it('游客点完整题库先送去登录，不开面板也不摆题面', () => {
+    const harness = makeHarness();
+    harness.openTactics();
+    expect(harness.isOpen()).toBe(false);
+    expect(harness.loads()).toBe(0);
+    expect(harness.dialogOpen()).toBe(false);
+    expect(harness.opens()).toEqual(['signin']);
+    expect(harness.toasts[0]).toContain('先注册登录');
+  });
+
+  it('没确认邮箱的人点完整题库送去账号面板，练一练照样能进', () => {
+    const harness = makeHarness({ player: { id: 1, verified: false } });
+    harness.openTactics();
+    expect(harness.opens()).toEqual(['account']);
+    expect(harness.toasts[0]).toContain('邮箱确认之后');
+    expect(harness.openPractice('pieces')).toBe(true);
+    expect(harness.isOpen()).toBe(true);
   });
 });

@@ -1153,6 +1153,8 @@ describe('提问挂着的时候，谁能碰这张棋盘', () => {
        let analyzing = false;
        const gameFinished = () => false;
        const branchingEnabled = () => true;
+       // 进课堂本身就要确认过邮箱（见 setMode），这里把门禁按"已放行" stub 掉。
+       const playAccess = () => ({ id: 1, verified: true });
        const reviewing = () => reviewIndex !== null;
        const viewPlies = () => (reviewIndex === null ? game.history().length : reviewIndex);
        const shownPosition = () => new Chess(live ? live.fen : game.fen());

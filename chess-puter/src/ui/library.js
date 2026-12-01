@@ -90,9 +90,10 @@ function metaLine(entry) {
  *   download(name: string, text: string): void, // hands a file to the browser
  *   onOpen?(entry: object, action: 'open'|'review'|'analyze'): boolean|void,
  *   player?(): object|null,
+ *   canOpen?(): boolean, // 打开面板前先过账号门禁，拦下时它自己会说话
  * }} deps
  */
-export function mountLibrary({ showToast, askConfirm, download, onOpen = () => {}, player = () => null }) {
+export function mountLibrary({ showToast, askConfirm, download, onOpen = () => {}, player = () => null, canOpen = () => true }) {
   const el = {
     trigger: $('library-btn'),
     dialog: $('library-dialog'),
@@ -219,6 +220,8 @@ export function mountLibrary({ showToast, askConfirm, download, onOpen = () => {
   }
 
   el.trigger.addEventListener('click', () => {
+    // 棋谱库是账号的东西：拦下来那一步由调用方说清为什么、把人送去哪儿。
+    if (!canOpen()) return;
     render();
     el.dialog.showModal();
     (entries.length ? el.selectAll : el.closeBtn).focus();

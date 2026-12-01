@@ -207,6 +207,7 @@ const els = {
   movesCard: $('moves-card'),
   moveList: $('move-list'),
   movesEmpty: $('moves-empty'),
+  playGate: $('play-gate'),
   pgnCopyBtn: $('pgn-copy-btn'),
   pgnDownloadBtn: $('pgn-download-btn'),
   reviewFirstBtn: $('review-first-btn'),
@@ -1267,6 +1268,7 @@ function branchingEnabled() {
 
 function setAnalysis(on) {
   if (analyzing === on) return;
+  if (on && !requirePlayAccess()) return;
   analyzing = on;
   els.analysisBtn.classList.toggle('btn-primary', on);
   els.analysisBtn.classList.toggle('btn-ghost', !on);
@@ -1498,6 +1500,7 @@ function setReviewReportOpen(open) {
 /** 开始复盘分析。 */
 async function startReview() {
   if (reviewAnalyzing || !canReview()) return;
+  if (!requirePlayAccess()) return;
 
   reviewAnalyzing = true;
   updateReviewButton();
@@ -1724,8 +1727,9 @@ function renderTacticsHeading() {
 
 window.addEventListener('chess-language-change', renderTacticsHeading);
 
-/** 题库人人都能解题；只有教练资格控制导入和题目集管理。 */
-function openTactics(topicId = null) {
+/** 完整题库要确认过的账号；只有教程里的「练一练」（publicAccess）走公开通路。 */
+function openTactics(topicId = null, { publicAccess = false } = {}) {
+  if (!publicAccess && !requirePlayAccess()) return;
   if (tacticsMode) {
     if (topicId && tacticsPanel) {
       openPractice(topicId);
@@ -1806,7 +1810,7 @@ function openPractice(topicId) {
     return false;
   }
   if (!tacticsMode) {
-    openTactics();
+    openTactics(null, { publicAccess: true });
     if (!tacticsMode) return false;
   }
   tacticsPanel?.closeShared();
@@ -1998,6 +2002,7 @@ els.annotationToolbar.addEventListener('click', (e) => {
         btn.setAttribute('aria-pressed', 'false');
       });
     } else {
+      if (!requirePlayAccess()) return;
       // Select tool
       annotationOverlay.setTool(tool);
       els.annotationToolbar.querySelectorAll('[data-tool]').forEach((btn) => {
@@ -2052,6 +2057,7 @@ const importConfirm = $('import-confirm');
 const importCancel = $('import-cancel');
 
 importBtn.addEventListener('click', () => {
+  if (!requirePlayAccess()) return;
   importTextarea.value = '';
   importError.classList.add('hidden');
   importDialog.showModal();
@@ -3019,6 +3025,45 @@ function setOnlineError(message) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 账号门禁                                                            */
+/* ------------------------------------------------------------------ */
+
+/** mountAccount 在下面才赋值，这里先立一个游客也能读的绑定。 */
+let account = null;
+
+/**
+ * 谁能用这块棋盘和这些学习工具：注册了、并且把邮箱确认了的人。
+ * 自学教程（连同课里的「练一练」）是公开的入口，不归这里管。
+ */
+function playAccess() {
+  const player = account?.player() ?? null;
+  return player?.verified ? player : null;
+}
+
+/** 拦下一次使用，并把人送到他该去的那个面板：没注册去注册，没确认去邮箱。 */
+function requirePlayAccess() {
+  if (playAccess()) return true;
+  const player = account?.player() ?? null;
+  account.open(player ? 'account' : 'signin');
+  showToast(player ? '邮箱确认之后才能用这些功能。' : '先注册登录，才能用这些功能。');
+  return false;
+}
+
+/** 游客那块动不了的棋盘要自己说一句为什么，别让人对着死棋盘猜。 */
+function paintPlayGate() {
+  const line = els.playGate;
+  if (!line) return;
+  const player = account?.player() ?? null;
+  const blocked = !playAccess();
+  line.classList.toggle('hidden', !blocked);
+  if (!blocked) return;
+  // 这句是现写的中文，英文界面由 i18n 的 MutationObserver 照着词典换（见 i18n.js）。
+  line.textContent = player
+    ? '邮箱还没确认 —— 确认之后棋盘、题库、复盘都能用。'
+    : '注册并确认邮箱之后就能下棋、做题、复盘；自学教程不用登录。';
+}
+
+/* ------------------------------------------------------------------ */
 /* Interaction                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -3044,7 +3089,10 @@ function targetsFor(square) {
 function movableColorNow() {
   if (archiveContext && !reviewing()) return null;
   // 题库里轮到谁走就谁走：题面可能执黑先行，教练也会用棋盘现摆局面。
+  // 「练一练」跟着教程走，是公开通路，所以这一支排在门禁前面。
   if (tacticsMode) return gameFinished() && !analyzing ? null : game.turn();
+  // 没有确认过的账号在这块棋盘上动不了子 —— 入口都拦着，这一条是兜底。
+  if (!playAccess()) return null;
   // An older position is a picture of the game, not a place to play from.
   // Exception: in analysis mode, the player may try moves from any position
   // to create variations (see #107). Allow both colors when reviewing in
@@ -3603,6 +3651,7 @@ function teardownForModeChange() {
 
 function setMode(next) {
   if (next === mode || !MODES.includes(next)) return;
+  if (!requirePlayAccess()) return;
   const perform = () => {
     teardownForModeChange();
     mode = next;
@@ -5411,11 +5460,11 @@ function downloadPgn() {
  * board, so all this needs is a way to hand a file over and a way to ask before
  * throwing the list away.
  */
-let account = null;
 const libraryPanel = mountLibrary({
   showToast,
   askConfirm,
   onOpen: openArchive,
+  canOpen: requirePlayAccess,
   player: () => account?.player() ?? null,
   download: (name, text) =>
     savePgnFile(name, text, () => showToast('下载被浏览器拦下了 —— 换个浏览器再试。')),
@@ -5460,6 +5509,7 @@ account = mountAccount({
   onLibrarySync: () => libraryPanel.refresh(),
   // 身份一落定就问一次偏好和一次教练资格：那两行不能是上个账号留下的。
   onIdentity: () => {
+    paintPlayGate();
     if (identityReady) {
       annotationOverlay.refresh();
       const nextPlayerId = account.player()?.id ?? null;
@@ -5965,6 +6015,17 @@ const invited = normalizeCode(window.location.hash);
 if (invited) mode = 'online';
 
 function startApp() {
+  paintPlayGate();
+  // 没确认过的账号看到的是讲解模式下摆好的棋盘：能看子、能翻教程，但动不了
+  // 棋盘（见 movableColorNow）。存起来的模式不动，所以确认之后刷新还是那一档。
+  if (!playAccess()) {
+    mode = 'local';
+    newGame();
+    // 模式键要点亮在「讲解」上：只改 mode 不刷界面，标签会停在存档那一档，
+    // 看着像棋盘自己不动了（走法区也确实是空的讲解局）。
+    updateModeUi();
+    return;
+  }
   if (mode === 'online') enterOnlineIdle({ inviteCode: invited });
   else if (mode === 'class') enterClassIdle();
   else if (!restoreGame()) newGame();

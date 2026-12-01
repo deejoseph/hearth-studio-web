@@ -16,6 +16,13 @@ function startupSource() {
   return match;
 }
 
+/** 门禁那三个函数：startApp 现在要先读它们，抽出来一起喂进沙箱。 */
+function gateSource() {
+  const match = mainSource.match(/function playAccess\(\)[^]*?\n(?=\/\* -+ \*\/)/)?.[0];
+  if (!match) throw new Error('main.js 里找不到账号门禁的代码段');
+  return match;
+}
+
 /** The shape main.js writes, which everything here starts from. */
 const valid = () => ({
   v: 1,
@@ -183,12 +190,25 @@ describe('account-specific game saves', () => {
 });
 
 describe('first render after reload', () => {
-  function harness(mode, { invited = null, hasSave = false } = {}) {
+  function harness(mode, { invited = null, hasSave = false, player = { id: 1, verified: true } } = {}) {
     const calls = [];
-    const { startApp } = new Function(
+    const gate = {
+      hidden: true,
+      textContent: '',
+      classList: {
+        toggle: (name, on) => {
+          if (name === 'hidden') gate.hidden = Boolean(on);
+        },
+      },
+    };
+    // updateModeUi 是沙箱外数的账，所以要一个两边共用的对象，不能靠闭包变量。
+    const modeUi = { n: 0 };
+    const { startApp, state } = new Function(
       'mode', 'invited', 'enterOnlineIdle', 'enterClassIdle', 'restoreGame', 'newGame',
-      `${startupSource()}
-       return { startApp };`,
+      'account', 'els', 'showToast', 'updateModeUi', 'modeUi',
+      `${gateSource()}
+       ${startupSource()}
+       return { startApp, state: () => ({ mode, modeUi: modeUi.n }) };`,
     )(
       mode,
       invited,
@@ -196,8 +216,13 @@ describe('first render after reload', () => {
       () => calls.push(['class']),
       () => { calls.push(['restore']); return hasSave; },
       () => calls.push(['new']),
+      { player: () => player, open: (which) => calls.push(['open', which]) },
+      { playGate: gate },
+      (message) => calls.push(['toast', message]),
+      () => { modeUi.n++; },
+      modeUi,
     );
-    return { startApp, calls };
+    return { startApp, calls, gate, state };
   }
 
   it('initializes the classroom instead of calling the no-op newGame', () => {

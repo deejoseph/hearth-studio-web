@@ -1308,6 +1308,21 @@ svg.lucide {
   }
 }
 
+/* 没确认过邮箱的人在这块棋盘上动不了子，那棋盘上方要自己说一句为什么 —— 别让人
+   对着一盘死棋猜。宽度跟着棋盘走，窄屏上不会比棋盘还宽。 */
+.play-gate {
+  width: min(100%, 680px);
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-tint);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
 .board-column {
   display: flex;
   flex-direction: column;

@@ -235,6 +235,7 @@
         </aside>
 
         <section class="board-column">
+          <p class="play-gate hidden" id="play-gate"></p>
           <div class="board-frame">
             <div id="board" class="board" role="grid" aria-label="国际象棋棋盘"></div>
           </div>
@@ -436,14 +437,13 @@
           </section>
 
           <!-- Shown only for a signed-in player whose email is not confirmed
-               yet: the one thing standing between them and a game online. -->
+               yet: the one thing standing between them and the board. -->
           <section class="card verify-card hidden" id="verify-card" aria-labelledby="verify-title">
             <h2 class="card-title" id="verify-title">去邮箱确认一下</h2>
             <p class="verify-note">
               点一下我们发给
               <span class="verify-mail" id="verify-email"></span>
-              的那封邮件里的链接，把账号确认了。确认之后才能和人在线对弈；
-              和电脑下棋不用确认也能玩。
+              的那封邮件里的链接，把账号确认了。确认之后棋盘、题库、复盘和在线对弈才都能用。
             </p>
             <button class="btn btn-ghost btn-block" id="resend-btn" type="button">重发邮件</button>
             <p class="online-error" id="verify-error" role="alert" hidden></p>
