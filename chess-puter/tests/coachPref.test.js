@@ -28,6 +28,8 @@ import {
 const UI_SOURCE = readFileSync(new URL('../src/ui/coachPref.js', import.meta.url), 'utf8');
 const MARKUP = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const API = [
+  // 先找仓库自带那份，它就是线上下发的代码。
+  resolve(process.cwd(), '../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../../ichessgeek-api/v1'),
 ].find((path) => existsSync(path));

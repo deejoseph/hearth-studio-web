@@ -45,6 +45,8 @@ const DIRECTORY_UI = readFileSync(new URL('../src/ui/coachDirectory.js', import.
 const MARKUP = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const STYLE = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
 const API = [
+  // 先找仓库自带那份，它就是线上下发的代码。
+  resolve(process.cwd(), '../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../../ichessgeek-api/v1'),
 ].find((path) => existsSync(path));

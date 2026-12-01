@@ -31,6 +31,8 @@ const UI_SOURCE = readFileSync(new URL('../src/ui/coachApp.js', import.meta.url)
 const MARKUP = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const NET = readFileSync(new URL('../src/net/auth.js', import.meta.url), 'utf8');
 const API = [
+  // 先找仓库自带那份，它就是线上下发的代码。
+  resolve(process.cwd(), '../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../ichessgeek-api/v1'),
   resolve(process.cwd(), '../../../ichessgeek-api/v1'),
 ].find((path) => existsSync(path));
@@ -213,7 +215,7 @@ describe('和后端的契约', () => {
     const save = readFileSync(resolve(API, 'chess_coach_app_save.php'), 'utf8');
     expect(save).toContain('chess_require_verified()');
     expect(save).toContain('chess_player_can_teach');
-    expect(save).toContain("chess_err('already_teacher')");
+    expect(save).toContain("'error' => 'already_teacher'");
   });
 
   it('后端列出的每一个申请态，界面都认', () => {
