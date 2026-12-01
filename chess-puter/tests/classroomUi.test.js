@@ -1082,9 +1082,47 @@ describe('老师那侧的【采纳】按钮摆在哪儿', () => {
      return classAdoptionOffer({ path });`,
   )(mode, isTeacher, requestOut, path);
 
-  it('顶层那条署名支线才摆，套在支线里的子变化不摆', () => {
+  it('顶层那条支线才摆，套在支线里的子变化不摆', () => {
     expect(offerFor({ mode: 'class', isTeacher: true, requestOut: false, path: [0] })).toBe(true);
     expect(offerFor({ mode: 'class', isTeacher: true, requestOut: false, path: [0, 1] })).toBe(false);
+  });
+
+  const markFor = ({ label = '', requestOut = false } = {}) => {
+    const document = {
+      createElement: () => ({
+        dataset: {},
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+      }),
+    };
+    const host = { children: [], append(...items) { this.children.push(...items); } };
+    new Function(
+      'document', 'host', 'label', 'requestOut',
+      `let mode = 'class';
+       const classSession = { isTeacher: true };
+       const classRequestOut = requestOut;
+       ${functionSource('classAdoptionOffer')}
+       ${functionSource('appendAdoptionMark')}
+       appendAdoptionMark({ path: [0], moves: ['e5', 'Nf3'], label }, host);`,
+    )(document, host, label, requestOut);
+    return host.children.find((item) => item !== ' ');
+  };
+
+  it('旧主线降下来的无名支线也能采纳，按钮带走法供读屏辨认', () => {
+    const mark = markFor();
+    expect(mark.textContent).toBe('采纳');
+    expect(mark.dataset.path).toBe('0');
+    expect(mark.disabled).toBe(false);
+    expect(mark.attributes['aria-label']).toContain('e5 Nf3');
+    expect(mark.attributes['aria-label']).not.toContain('undefined');
+  });
+
+  it('请求在飞时，无名支线的采纳按钮只禁用不消失', () => {
+    expect(markFor({ requestOut: true }).disabled).toBe(true);
+  });
+
+  it('实名支线的按钮仍带着学生名字', () => {
+    expect(markFor({ label: 'Anna' }).attributes['aria-label']).toBe('把 Anna 的答案采纳成正解');
   });
 
   it('学生端和非课堂模式都摆不出来', () => {

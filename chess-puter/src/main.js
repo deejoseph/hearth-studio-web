@@ -2551,12 +2551,16 @@ function notationBranch(node, prefix, view) {
     }
   });
   span.append(' )');
+  if (!node.label && classAdoptionOffer(node)) {
+    span.append(' ');
+    appendAdoptionMark(node, span);
+  }
   return span;
 }
 
 /**
- * 一条署名支线的标记：署名的名字（点开看这条线）+ 老师那侧的【采纳】。
- * 名字用 `、` 并好几个人，是服务端那条支线自带的（见 chess_class_branch_record）。
+ * 署名支线的名字 + 顶层支线的【采纳】：名字用 `、` 并好几个人。
+ * 名字是服务端那条支线自带的（见 chess_class_branch_record）。
  */
 function nameMarks(node, host) {
   const chip = document.createElement('button');
@@ -2569,20 +2573,25 @@ function nameMarks(node, host) {
     `${node.label} 的这条线：${node.moves.join(' ')}。${node.path.length > 1 ? '' : '点名字看走法。'}`,
   );
   host.append(chip);
-  if (classAdoptionOffer(node)) {
-    const adopt = document.createElement('button');
-    adopt.type = 'button';
-    adopt.className = 'pgn-adopt';
-    adopt.dataset.path = node.path.join(',');
-    adopt.textContent = '采纳';
-    adopt.disabled = classRequestOut;
-    adopt.setAttribute('aria-label', `把 ${node.label} 的答案采纳成正解`);
-    host.append(' ', adopt);
-  }
+  appendAdoptionMark(node, host);
+}
+
+function appendAdoptionMark(node, host) {
+  if (!classAdoptionOffer(node)) return;
+  const adopt = document.createElement('button');
+  adopt.type = 'button';
+  adopt.className = 'pgn-adopt';
+  adopt.dataset.path = node.path.join(',');
+  adopt.textContent = '采纳';
+  adopt.disabled = classRequestOut;
+  adopt.setAttribute('aria-label', node.label
+    ? `把 ${node.label} 的答案采纳成正解`
+    : `把这条支线（${node.moves.join(' ')}）采纳成正解`);
+  host.append(' ', adopt);
 }
 
 /**
- * 只有老师在课堂里，才在顶层的署名答案旁边摆一个【采纳】。
+ * 只有老师在课堂里，才在顶层的答案或旧主线旁边摆一个【采纳】。
  *
  * 请求悬着的时候也要摆，只是先禁用 —— 加入课堂那次渲染就发生在这趟请求里面，
  * 把它整个省掉的话，请求落地后棋谱不会重画，老师就再也找不到这个按钮了。
