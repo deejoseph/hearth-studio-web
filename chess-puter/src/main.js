@@ -44,6 +44,7 @@ import {
   Megaphone,
   MessageSquare,
   BadgeCheck,
+  BookOpen,
   FlipVertical2,
   Volume2,
   VolumeX,
@@ -171,6 +172,7 @@ createIcons({
     Megaphone,
     MessageSquare,
     BadgeCheck,
+    BookOpen,
     FlipVertical2,
     Volume2,
     VolumeX,
@@ -208,6 +210,9 @@ const els = {
   moveList: $('move-list'),
   movesEmpty: $('moves-empty'),
   playGate: $('play-gate'),
+  movesOpening: $('moves-opening'),
+  movesOpeningName: $('moves-opening-name'),
+  movesOpeningCode: $('moves-opening-code'),
   pgnCopyBtn: $('pgn-copy-btn'),
   pgnDownloadBtn: $('pgn-download-btn'),
   reviewFirstBtn: $('review-first-btn'),
@@ -1310,7 +1315,9 @@ function clearAnalysis() {
 }
 
 function renderOpening() {
-  const opening = identifyOpening(gameOrigin, game.history());
+  // 按棋盘上看到的那几手识别：翻回第 6 手就报第 6 手时的开局名。看支线时报的是
+  // 分叉点那段主线 —— 支线下标是从分叉点数下来的，从开局拼回去不划算。
+  const opening = identifyOpening(gameOrigin, game.history().slice(0, viewPlies()));
   els.openingCode.textContent = opening?.eco || '—';
   // 开局名按当前语言取：英文界面直接用官方名，不靠反向词典逐条覆盖上百个开局族名。
   const label = !opening ? '尚未识别'
@@ -1318,6 +1325,23 @@ function renderOpening() {
   els.openingName.textContent = label;
   els.openingName.title = opening?.officialName || '';
   els.openingRow.classList.toggle('unrecognized', !opening?.eco);
+  paintMovesOpening(opening, label);
+}
+
+/**
+ * 走法区上面那一行：开局一走出来就在棋谱旁边报出来，不用先开【分析】。
+ * 认不出开局（不是从标准局面开始的、或走了库里没有的线）就把整行收起，
+ * 留个空名字在棋谱上面只会让人以为坏了。
+ */
+function paintMovesOpening(opening, label) {
+  const line = els.movesOpening;
+  if (!line) return;
+  const show = Boolean(opening?.eco);
+  line.classList.toggle('hidden', !show);
+  if (!show) return;
+  els.movesOpeningName.textContent = label;
+  els.movesOpeningName.title = opening.officialName || '';
+  els.movesOpeningCode.textContent = opening.eco;
 }
 
 window.addEventListener('chess-language-change', renderOpening);

@@ -2257,6 +2257,37 @@ svg.lucide {
   gap: 4px;
 }
 
+/* 开局一走出来就在棋谱上面报名字，不用先开【分析】那一档 —— 自学的孩子最先想知道的
+   就是"刚才走的是什么开局"。认不出开局时这一整行由 JS 收起（见 paintMovesOpening）。 */
+.moves-opening {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 6px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.moves-opening svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+
+.moves-opening-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.moves-opening-code {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The one region that scrolls by design. Its gutter is reserved so the rows
    don't jump sideways the first time the list outgrows the card mid-game;
    where scrollbars are overlays this reserves nothing. */

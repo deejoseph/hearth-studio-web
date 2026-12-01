@@ -98,15 +98,25 @@ describe('首页体验契约', () => {
     expect(main).toContain('announcedPlies = game.history().length;');
   });
 
-  it('分析区显示完整主线自动识别出的开局', () => {
+  it('开局识别同时报在分析区和走法区上面一行', () => {
     const panel = html.match(/<section class="analysis hidden" id="analysis-panel"[\s\S]*?<\/section>/)?.[0];
     expect(panel).toContain('id="opening-row"');
     expect(panel).toContain('id="opening-code"');
     expect(panel).toContain('id="opening-name"');
+
+    // 他要的那一行：分析/复盘/题库三个按键下面、棋谱上面，走一步就报名字。
+    const underModes = html.slice(html.indexOf('id="analysis-btn"'), html.indexOf('id="move-list"'));
+    expect(underModes).toContain('id="moves-opening"');
+    expect(underModes).toContain('id="moves-opening-name"');
+    expect(underModes).toContain('id="moves-opening-code"');
+
     expect(main).toContain("import { identifyOpening } from './game/opening.js';");
     expect(main).toContain('renderOpening();');
-    expect(main).toContain('identifyOpening(gameOrigin, game.history())');
+    expect(main).toContain('paintMovesOpening(opening, label);');
+    // 按棋盘上看到的那几手识别（翻回第 6 手报第 6 手的开局），不能只看完整主线。
+    expect(main).toContain('identifyOpening(gameOrigin, game.history().slice(0, viewPlies()))');
     expect(css).toContain('.opening-row {');
+    expect(css).toContain('.moves-opening {');
   });
 
   it('英文界面显示官方开局名，不靠词典逐条覆盖中文族名', () => {
