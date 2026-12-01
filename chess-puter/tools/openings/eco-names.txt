@@ -1,0 +1,506 @@
+# 国际象棋开局名称一览表（ECO A00-E99，500 行）
+# 抽取自老师提供的 Word 文档「国际象棋开局名称一览表.docx」(27,756 字节, 2026-12-01)
+# 逐段抽取，只保留「ECO 码 + 中文名 + 走法顺序」的行；节标题（A类开局…）与说明行已去掉。
+# 重新抽取: python tools/openings/extract_eco_names.py <docx> > 本文件
+# 消费方: node tools/openings/build-opening-lines.mjs -> src/data/openingLines.js
+
+A00 非正规开局，1 a3, b3, d3, g4
+A01 尼姆佐维奇－拉尔森进攻，1 b3
+A02 伯德开局，1 f4
+A03 伯德开局，1 f4 d5
+A04 列蒂开局，1 Nf3
+A05 列蒂开局，1 Nf3 Nf6
+A06 列蒂开局，1 Nf3 d5
+A07 王翼印度进攻，1 Nf3 d5 2 g3
+A08 王翼印度进攻，1 Nf3 d5 2 g3 c5 3 Bg2
+A09 列蒂开局，1 Nf3 d5 2 c4
+A10 英国式开局，1 c4
+A11 英国式开局，卡罗－坎体系，1 c4 c6
+A12 英国式开局，1 c4 c6 2 Nf3 d5 3 b3
+A13 英国式开局，1 c4 e6
+A14 英国式开局，新卡塔兰拒弃兵，1 c4 e6 2 Nf3 d5 3 g3 Nf6 4 Bg2 Be7 5 O-O
+A15 英国式开局，1 c4 Nf6
+A16 英国式开局，1 c4 Nf6 2 Nc3
+A17 英国式开局，1 c4 Nf6 2 Nc3 e6
+A18 英国式开局，麦克纳斯变例，1 c4 Nf6 2 Nc3 e6 3 e4
+A19 英国式开局，麦克纳斯变例，西西里变例，1 c4 Nf6 2 Nc3 e6 3 e4 c5
+A20 英国式开局，1 c4 e5
+A21 英国式开局，1 c4 e5 2 Nc3
+A22 英国式开局，1 c4 e5 2 Nc3 Nf6
+A23 英国式开局，布莱曼体系，凯列斯变例，1 c4 e5 2 Nc3 Nf6 3 g3 c6
+A24 英国式开局，布莱曼体系的g6变化，1 c4 e5 2 Nc3 Nf6 3 g3 g6
+A25 英国式开局，1 c4 e5 2 Nc3 Nc6
+A26 英国式开局，封闭体系，1 c4 e5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 d3 d6
+A27 英国式开局，三马体系，1 c4 e5 2 Nc3 Nc6 3 Nf3
+A28 英国式开局，1 c4 e5 2 Nc3 Nc6 3 Nf3 Nf6
+A29 英国式开局，四马体系，王翼侧翼象，1 c4 e5 2 Nc3 Nc6 3 Nf3 Nf6 4 g3
+A30 英国式开局，对称体系，1 c4 c5
+A31 英国式开局，对称体系，别诺尼结构，1 c4 c5 2 Nf3 Nf6 3 d4
+A32 英国式开局，对称变例，1 c4 c5 2 Nf3 Nf6 3 d4 cxd4 4 Nxd4 e6 5 Nc3Nc6
+A33 英国式开局，对称体系，1 c4 c5 2 Nc3
+A34 英国式开局，对称体系，1 c4 c5 2 Nc3 Nc6
+A35 英国式开局，1 c4 c5 2 Nc3 Nc6 3 g3
+A36 英国式开局，1 c4 c5 2 Nc3 Nc6 3 g3
+A37 英国式开局，对称体系，1 c4 c5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 Nf3
+A38 英国式开局，对称体系，1 c4 c5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 Nf3 Nf6
+A39 英国式开局，对称体系的d4主变，1 c4 c5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 Nf3 Nf6 6O-O O-O 7 d4
+A40 后兵开局，1 d4
+A41 后兵开局，黑方d6变化，1 d4 d6
+A42 现代防御，阿维尔巴赫体系，1 d4 d6 2 c4 g6 3 Nc3 Bg7 4 e4
+A43 旧式别诺尼防御，1 d4 c5
+A44 旧式别诺尼防御，1 d4 c5 2 d5 e5
+A45 后兵开局，1 d4 Nf6
+A46 后兵开局，1 d4 Nf6 2 Nf3
+A47 后翼印度防御，1 d4 Nf6 2 Nf3 b6
+A48 王翼印度防御，1 d4 Nf6 2 Nf3 g6
+A49 王翼印度防御，侧翼出动，1 d4 Nf6 2 Nf3 g6 3 g3
+A50 后兵开局，1 d4 Nf6 2 c4
+A51 布达佩斯弃兵，1 d4 Nf6 2 c4 e5
+A52 布达佩斯弃兵，1 d4 Nf6 2 c4 e5 3 dxe5 Ng4
+A53 古印度开局，1 d4 Nf6 2 c4 d6
+A54 古印度开局，乌克兰变例，1 d4 Nf6 2 c4 d6 3 Nc3 e5 4 Nf3
+A55 古印度开局，主变，1 d4 Nf6 2 c4 d6 3 Nc3 e5 4 Nf3 Nbd7 5 e4
+A56 别诺尼防御，1 d4 Nf6 2 c4 c5
+A57 平科弃兵，伏尔加弃兵，1 d4 Nf6 2 c4 c5 3 d5 b5
+A58 平科弃兵，1 d4 Nf6 2 c4 c5 3 d5 b5 4 cxb5 a6 5 bxa6
+A59 平科弃兵，1 d4 Nf6 2 c4 c5 3 d5 b5 4 cxb5 a6 5 bxa6 Bxa6 6 Nc3 d6 7e4
+A60 别诺尼防御，1 d4 Nf6 2 c4 c5 3 d5 e6
+A61 别诺尼防御，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 Nf3g6
+A62 别诺尼防御，侧翼象变例，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 Nf3g6 7 g3 Bg7 8 Bg2 O-O
+A63 别诺尼防御，侧翼象变例，9...Nbd7变化
+A64 别诺尼防御，侧翼象变例，11...Re8变化
+A65 别诺尼防御，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 e4
+A66 别诺尼防御，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 e4 g6 7f4
+A67 别诺尼防御，泰曼诺夫变例，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 e4g6 7 f4 Bg7 8 Bb5+
+A68 别诺尼防御，四兵进攻，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 e4g6 7 f4 Bg7 8 Nf3 O-O
+A69 别诺尼防御，四兵进攻主变，
+A70 别诺尼防御，古典体系，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5 d6 6 e4g6 7 Nf3
+A71 别诺尼防御，古典体系，8 Bg5的变化，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5 cxd5d6 6 e4 g6 7 Nf3 Bg7 8 Bg5
+A72 别诺尼防御，古典体系，不走9.O-O的变化，1 d4 Nf6 2 c4 c5 3 d5 e6 4 Nc3 exd5 5cxd5 d6 6 e4 g6 7 Nf3 Bg7 8 Be2 O-O
+A73 别诺尼防御，古典体系，9.O-O的变化，
+A74 别诺尼防御，古典体系，9...a6和10.a4的变化，
+A75 别诺尼防御，古典体系，9...a6和10.a4的主变，
+A76 别诺尼防御，古典体系，9...Re8变化
+A77 别诺尼防御，古典体系，9...Re8, 10.Nd2的变化，
+A78 别诺尼防御，古典体系，...Re8 and ...Na6的变化，
+A79 别诺尼防御，古典体系，11.f3的变化，
+A80 荷兰防御，1 d4 f5
+A81 荷兰防御，1 d4 f5 2 g3
+A82 荷兰防御，斯汤顿弃兵，1 d4 f5 2 e4
+A83 荷兰防御，斯汤顿弃兵，1 d4 f5 2 e4 fxe4 3 Nc3 Nf6 4 Bg5
+A84 荷兰防御，1 d4 f5 2 c4
+A85 荷兰防御，c4 之后走 Nc3的变化，1 d4 f5 2 c4 Nf6 3 Nc3
+A86 荷兰防御，1 d4 f5 2 c4 Nf6 3 g3
+A87 荷兰防御，列宁格勒体系，1 d4 f5 2 c4 Nf6 3 g3 g6 4 Bg2 Bg7 5 Nf3
+A88 荷兰防御，列宁格勒体系，1 d4 f5 2 c4 Nf6 3 g3 g6 4 Bg2 Bg7 5 Nf3 O-O 6 O-Od6 7 Nc3 c6
+A89 荷兰防御，列宁格勒体系，1 d4 f5 2 c4 Nf6 3 g3 g6 4 Bg2 Bg7 5 Nf3 O-O 6 O-Od6 7 Nc3 Nc6
+A90 荷兰防御，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2
+A91 荷兰防御，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7
+A92 荷兰防御，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O
+A93 荷兰防御，石墙体系，鲍特维尼克变例，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O6 O-O d5 7 b3
+A94 荷兰防御，石墙体系，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6 O-O d57 b3 c6 8 Ba3
+A95 荷兰防御，石墙体系，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6 O-O d57 Nc3 c6
+A96 荷兰防御，古典变例，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6 O-Od6
+A97 荷兰防御，伊尔因-热涅夫斯基变例，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6O-O d6 7 Nc3 Qe8
+A98 荷兰防御，伊尔因-热涅夫斯基变例，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6O-O d6 7 Nc3 Qe8 8 Qc2
+A99 荷兰防御，伊尔因-热涅夫斯基变例，1 d4 f5 2 c4 Nf6 3 g3 e6 4 Bg2 Be7 5 Nf3 O-O 6O-O d6 7 Nc3 Qe8 8 b3
+B00 不常见的王前兵开局
+B01 斯堪的纳维亚防御，1 e4 d5
+B02 阿列亨防御，1 e4 Nf6
+B03 阿列亨防御，1 e4 Nf6 2 e5 Nd5 3 d4
+B04 阿列亨防御，现代体系，1 e4 Nf6 2 e5 Nd5 3 d4 d6 4 Nf3
+B05 阿列亨防御，现代体系，1 e4 Nf6 2 e5 Nd5 3 d4 d6 4 Nf3 Bg4
+B06 现代防御，1 e4 g6
+B07 彼尔茨－乌菲姆采夫防御，1 e4 d6 2 d4 Nf6
+B08 彼尔茨－乌菲姆采夫防御，古典体系，1 e4 d6 2 d4 Nf6 3 Nc3 g6 4 Nf3
+B09 彼尔茨－乌菲姆采夫防御，奥地利进攻，1 e4 d6 2 d4 Nf6 3 Nc3 g6 4 f4
+B10 卡罗－坎防御，1 e4 c6
+B11 卡罗－坎防御，双马体系，1 e4 c6 2 Nc3 d5 3 Nf3 Bg4
+B12 卡罗－坎防御，1 e4 c6 2 d4
+B13 卡罗－坎防御，兑换变例，1 e4 c6 2 d4 d5 3 exd5 cxd5
+B14 卡罗－坎防御，帕诺夫－鲍特维尼克攻击，1 e4 c6 2 d4 d5 3 exd5 cxd5 4 c4 Nf6 5 Nc3e6
+B15 卡罗－坎防御，1 e4 c6 2 d4 d5 3 Nc3
+B16 卡罗－坎防御，布隆斯坦－拉尔森变例，1 e4 c6 2 d4 d5 3 Nc3 dxe4 4 Nxe4 Nf6 5 Nxf6+gxf6
+B17 卡罗－坎防御，斯坦尼茨变例，1 e4 c6 2 d4 d5 3 Nc3 dxe4 4 Nxe4 Nd7
+B18 卡罗－坎防御，古典体系，1 e4 c6 2 d4 d5 3 Nc3 dxe4 4 Nxe4 Bf5
+B19 卡罗－坎防御，古典体系，1 e4 c6 2 d4 d5 3 Nc3 dxe4 4 Nxe4 Bf5 5 Ng3 Bg6 6h4 h6 7 Nf3 Nd7
+B20 西西里防御， 1 e4 c5
+B21 西西里防御，2.f4 和 2.d4变化，1 e4 c5 2 f4
+B22 西西里防御，阿拉宾变例，1 e4 c5 2 c3
+B23 西西里防御，封闭体系，1 e4 c5 2 Nc3
+B24 西西里防御，封闭体系，1 e4 c5 2 Nc3 Nc6 3 g3
+B25 西西里防御，封闭体系，1 e4 c5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 d3 d6
+B26 西西里防御，封闭体系中的6.Be3变化，1 e4 c5 2 Nc3 Nc6 3 g3 g6 4 Bg2 Bg7 5 d3 d66 Be3
+B27 西西里防御，1 e4 c5 2 Nf3
+B28 西西里防御，奥凯利变例，1 e4 c5 2 Nf3 a6
+B29 西西里防御，尼姆佐维奇-鲁宾斯坦变例，1 e4 c5 2 Nf3 Nf6
+B30 西西里防御，1 e4 c5 2 Nf3 Nc6
+B31 西西里防御，罗索里莫变例(带…g6，无 …d6)，1 e4 c5 2 Nf3 Nc6 3 Bb5 g6
+B32 西西里防御，拉布唐纳体系，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 e5
+B33 西西里防御，阿根廷变例，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4
+B34 西西里防御，西马金变例，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5 Nxc6
+B35 西西里防御，西马金变例，现代变例带Bc4，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5Nc3 Bg7 6 Be3 Nf6 7 Bc4
+B36 西西里防御，加速侧翼象，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5 c4
+B37 西西里防御，加速侧翼象，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5 c4Bg7
+B38 西西里防御，加速侧翼象，马罗齐绑定，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5 c4Bg7 6 Be3
+B39 西西里防御，加速侧翼象，布莱耶尔变例，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 g6 5 c4Bg7 6 Be3 Nf6 7 Nc3 Ng4
+B40 西西里防御，1 e4 c5 2 Nf3 e6
+B41 西西里防御，保尔逊体系，卡恩变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 a6
+B42 西西里防御，保尔逊体系，卡恩变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 a6 5Bd3
+B43 西西里防御，保尔逊体系，卡恩变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 a6 5Nc3
+B44 西西里防御，保尔逊体系，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc6
+B45 西西里防御，保尔逊体系，泰曼诺夫变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc6 5Nc3
+B46 西西里防御，保尔逊体系，泰曼诺夫变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc6 5 Nc3 a6
+B47 西西里防御，保尔逊体系，泰曼诺夫（巴斯切科夫）变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc65 Nc3 Qc7
+B48 西西里防御，保尔逊体系，泰曼诺夫变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc6 5 Nc3 Qc7 6 Be3
+B49 西西里防御，保尔逊体系，泰曼诺夫变例，1 e4 c5 2 Nf3 e6 3 d4 cxd4 4 Nxd4 Nc6 5 Nc3 Qc7 6 Be3 a6 7 Be2
+B50 西西里防御，1 e4 c5 2 Nf3 d6
+B51 西西里防御，卡纳尔-索科尔斯基(罗索里莫，莫斯科)进攻，1 e4 c5 2 Nf3 d6 3 Bb5+
+B52 西西里防御，卡纳尔-索科尔斯基(罗索里莫，莫斯科)进攻，1 e4 c5 2 Nf3 d6 3 Bb5+ Bd7
+B53 西西里防御，切克霍夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Qxd4
+B54 西西里防御，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4
+B55 西西里防御，普宁斯变例，威尼斯进攻，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 f3 e56 Bb5+
+B56 西西里防御，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3
+B57 西西里防御，索金变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bc4
+B58 西西里防御，鲍列斯拉夫斯基变例，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 d66 Be2
+B59 西西里防御，鲍列斯拉夫斯基变例，1 e4 c5 2 Nf3 Nc6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 d66 Be2 e5 7 Nb3
+B60 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5
+B61 西西里防御，拉乌舍尔攻击，拉尔森变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3Nc6 6 Bg5 Bd7 7 Qd2
+B62 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6
+B63 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2
+B64 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 Be7 8 O-O-O O-O 9 f4
+B65 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 Be7 8 O-O-O O-O 9 f4 Nxd4 10 Qxd4
+B66 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 a6
+B67 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 a6 8 O-O-O Bd7
+B68 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 a6 8 O-O-O Bd7 9 f4 Be7
+B69 西西里防御，拉乌舍尔攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 Nc6 6Bg5 e6 7 Qd2 a6 8 O-O-O Bd7 9 f4 Be7 10 Nf3 b5 11 Bxf6
+B70 西西里防御，龙式变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 g6
+B71 西西里防御，龙式变例，列文菲什变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 f4
+B72 西西里防御，龙式变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 g6 6Be3
+B73 西西里防御，龙式变例，古典体系，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 g66 Be3 Bg7 7 Be2 Nc6 8 O-O
+B74 西西里防御，龙式变例，古典体系，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 g66 Be3 Bg7 7 Be2 Nc6 8 O-O O-O 9 Nb3
+B75 西西里防御，龙式变例，南斯拉夫攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 Be3 Bg7 7 f3
+B76 西西里防御，龙式变例，南斯拉夫攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 Be3 Bg7 7 f3 O-O
+B77 西西里防御，龙式变例，南斯拉夫攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 Be3 Bg7 7 f3 O-O 8 Qd2 Nc6 9 Bc4
+B78 西西里防御，龙式变例，南斯拉夫攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 Be3 Bg7 7 f3 O-O 8 Qd2 Nc6 9 Bc4 Bd7 10 O-O-O
+B79 西西里防御，龙式变例，南斯拉夫攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3g6 6 Be3 Bg7 7 f3 O-O 8 Qd2 Nc6 9 Bc4 Bd7 10 O-O-O Qa5 11 Bb3 Rfc812 h4
+B80 西西里防御，舍维宁根变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3e6
+B81 西西里防御，舍维宁根变例，凯列斯攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3e6 6 g4
+B82 西西里防御，舍维宁根变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6f4
+B83 西西里防御，舍维宁根变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Be2
+B84 西西里防御，舍维宁根变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Be2 a6
+B85 西西里防御，舍维宁根变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Be2 a6 7 O-O Qc7 8 f4 Nc6
+B86 西西里防御，菲舍尔－索金攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Bc4
+B87 西西里防御，菲舍尔－索金攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Bc4 a6 7 Bb3 b5
+B88 西西里防御，菲舍尔－索金攻击，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6Bc4 Nc6
+B89 西西里防御，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 e6 6 Bc4 Nc67 Be3
+B90 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3a6
+B91 西西里防御，纳道尔夫变例，萨格勒布变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3a6 6 g3
+B92 西西里防御，纳道尔夫变例，萨格勒布变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3a6 6 Be2
+B93 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6f4
+B94 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5
+B95 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5 e6
+B96 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5 e6 7 f4
+B97 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5 e6 7 f4 Qb6
+B98 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5 e6 7 f4 Be7
+B99 西西里防御，纳道尔夫变例，1 e4 c5 2 Nf3 d6 3 d4 cxd4 4 Nxd4 Nf6 5 Nc3 a6 6Bg5 e6 7 f4 Be7 8 Qf3 Qc7 9 O-O-O Nbd7
+C00 法兰西防御，1 e4 e6
+C01 法兰西防御，兑换变例，1 e4 e6 2 d4 d5 3 exd5 exd5 4 Nc3 Nf6 5 Bg5
+C02 法兰西防御，推进变例，1 e4 e6 2 d4 d5 3 e5
+C03 法兰西防御，塔拉什防御，1 e4 e6 2 d4 d5 3 Nd2，
+C04 法兰西防御，塔拉什防御，吉马德主变，1 e4 e6 2 d4 d5 3 Nd2 Nc6 4 Ngf3 Nf6
+C05 法兰西防御，塔拉什防御，1 e4 e6 2 d4 d5 3 Nd2 Nf6
+C06 法兰西防御，塔拉什防御，1 e4 e6 2 d4 d5 3 Nd2 Nf6 4 e5 Nfd7 5 Bd3 c5 6 c3Nc6 7 Ne2 cxd4 8 cxd4
+C07 法兰西防御，塔拉什防御，1 e4 e6 2 d4 d5 3 Nd2 c5
+C08 法兰西防御，塔拉什防御，开放变例，1 e4 e6 2 d4 d5 3 Nd2 c5 4 exd5 exd5
+C09 法兰西防御，塔拉什防御，开放变例主变，1 e4 e6 2 d4 d5 3 Nd2 c5 4 exd5 exd5 5 Ngf3Nc6
+C10 法兰西防御，保尔森变例，1 e4 e6 2 d4 d5 3 Nc3
+C11 法兰西防御，1 e4 e6 2 d4 d5 3 Nc3 Nf6
+C12 法兰西防御，迈克卡西昂变例，1 e4 e6 2 d4 d5 3 Nc3 Nf6 4 Bg5 Bb4
+C13 法兰西防御，古典变例，1 e4 e6 2 d4 d5 3 Nc3 Nf6 4 Bg5 Be7
+C14 法兰西防御，古典变例，1 e4 e6 2 d4 d5 3 Nc3 Nf6 4 Bg5 Be7 5 e5 Nfd7 6 Bxe7Qxe7
+C15 法兰西防御，温纳维尔(尼姆佐维奇)变例，1 e4 e6 2 d4 d5 3 Nc3 Bb4
+C16 法兰西防御，温纳维尔(尼姆佐维奇)变例，推进变例,1 e4 e6 2 d4 d5 3 Nc3 Bb4 4 e5
+C17 法兰西防御，温纳维尔(尼姆佐维奇)变例，推进变例,1 e4 e6 2 d4 d5 3 Nc3 Bb4 4 e5c5
+C18 法兰西防御，温纳维尔(尼姆佐维奇)变例，推进变例,1 e4 e6 2 d4 d5 3 Nc3 Bb4 4 e5 c5 5 a3Bxc3+ 6 bxc3
+C19 法兰西防御，温纳维尔(尼姆佐维奇)变例，推进变例,1 e4 e6 2 d4 d5 3 Nc3 Bb4 4 e5 c5 5 a3Bxc3+ 6 bxc3 Ne7
+C20 王兵开局,1 e4 e5
+C21 中心开局，丹麦弃兵，1 e4 e5 2 d4 exd4
+C22 中心开局，1 e4 e5 2 d4 exd4 3 Qxd4 Nc6
+C23 飞象开局，1 e4 e5 2 Bc4
+C24 飞象开局，柏林防御，1 e4 e5 2 Bc4 Nf6
+C25 维也纳开局，1 e4 e5 2 Nc3
+C26 维也纳开局，佛克比尔变例，1 e4 e5 2 Nc3 Nf6
+C27 维也纳开局，1 e4 e5 2 Nc3 Nf6 3 Bc4 Nxe4
+C28 维也纳开局，1 e4 e5 2 Nc3 Nf6 3 Bc4 Nc6
+C29 维也纳弃兵局，考夫曼变例，1 e4 e5 2 Nc3 Nf6 3 f4
+C30 拒绝王翼弃兵局，1 e4 e5 2 f4
+C31 拒绝王翼弃兵局，佛克比尔反弃兵，1 e4 e5 2 f4 d5
+C32 拒绝王翼弃兵局，佛克比尔反弃兵，1 e4 e5 2 f4 d5 3 exd5 e4 4 d3 Nf6
+C33 接受王翼弃兵局，1 e4 e5 2 f4 exf4
+C34 接受王翼弃兵局，1 e4 e5 2 f4 exf4 3 Nf3
+C35 接受王翼弃兵局，科宁汉姆防御，1 e4 e5 2 f4 exf4 3 Nf3 Be7
+C36 接受王翼弃兵局，阿巴西亚防御(古典防御，现代防御)，1 e4 e5 2 f4 exf4 3 Nf3 d5
+C37 接受王翼弃兵局，科沃爱德弃兵，1 e4 e5 2 f4 exf4 3 Nf3 g5 4 Nc3
+C38 接受王翼弃兵局，1 e4 e5 2 f4 exf4 3 Nf3 g5 4 Bc4 Bg7
+C39 接受王翼弃兵局，1 e4 e5 2 f4 exf4 3 Nf3 g5 4 h4
+C40 王翼马开局，1 e4 e5 2 Nf3
+C41 菲立道尔防御，1 e4 e5 2 Nf3 d6
+C42 俄罗斯防御（彼得罗夫防御），1 e4 e5 2 Nf3 Nf6
+C43 俄罗斯防御（彼得罗夫防御），现代攻击（斯坦尼茨攻击），1 e4 e5 2 Nf3 Nf6 3 d4 exd4 4 e5 Ne45 Qxd4
+C44 庞齐阿尼开局，1 e4 e5 2 Nf3 Nc6
+C45 苏格兰开局，1 e4 e5 2 Nf3 Nc6 3 d4 exd4 4 Nxd4
+C46 三马开局，1 e4 e5 2 Nf3 Nc6 3 Nc3
+C47 四马开局，苏格兰变例，1 e4 e5 2 Nf3 Nc6 3 Nc3 Nf6
+C48 四马开局，西班牙变例，1 e4 e5 2 Nf3 Nc6 3 Nc3 Nf6 4 Bb5
+C49 四马开局，1 e4 e5 2 Nf3 Nc6 3 Nc3 Nf6 4 Bb5 Bb4
+C50 意大利开局（钢琴开局），1 e4 e5 2 Nf3 Nc6 3 Bc4 Bc5
+C51 意大利开局，伊文思弃兵，1 e4 e5 2 Nf3 Nc6 3 Bc4 Bc5 4 b4
+C52 意大利开局，伊文思弃兵，1 e4 e5 2 Nf3 Nc6 3 Bc4 Bc5 4 b4 Bxb4 5 c3Ba5
+C53 意大利开局，1 e4 e5 2 Nf3 Nc6 3 Bc4 Bc5 4 c3
+C54 意大利开局，1 e4 e5 2 Nf3 Nc6 3 Bc4 Bc5 4 c3 Nf6 5 d4 exd4 6cxd4
+C55 双马防御，1 e4 e5 2 Nf3 Nc6 3 Bc4 Nf6
+C56 双马防御，1 e4 e5 2 Nf3 Nc6 3 Bc4 Nf6 4 d4 exd4 5 O-O Nxe4
+C57 双马防御，1 e4 e5 2 Nf3 Nc6 3 Bc4 Nf6 4 Ng5
+C58 双马防御，1 e4 e5 2 Nf3 Nc6 3 Bc4 Nf6 4 Ng5 d5 5 exd5 Na5
+C59 双马防御，1 e4 e5 2 Nf3 Nc6 3 Bc4 Nf6 4 Ng5 d5 5 exd5 Na5 6 Bb5+ c67 dxc6 bxc6 8 Be2 h6
+C60 西班牙开局，1 e4 e5 2 Nf3 Nc6 3 Bb5
+C61 西班牙开局，别尔德防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 Nd4
+C62 西班牙开局，斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 d6
+C63 西班牙开局，雅尼什弃兵，1 e4 e5 2 Nf3 Nc6 3 Bb5 f5
+C64 西班牙开局，古典体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 Bc5
+C65 西班牙开局，柏林防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 Nf6
+C66 西班牙开局，柏林防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 Nf6 4 O-O d6
+C67 西班牙开局，柏林防御，开放变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 Nf6 4 O-O Nxe4
+C68 西班牙开局，兑换变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Bxc6
+C69 西班牙开局，兑换变例，格里戈利奇变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Bxc6 dc 5 O-Of6 6 d4
+C70 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4
+C71 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 d6
+C72 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 d6 5 O-O
+C73 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 d6 5 Bxc6+ bxc66 d4
+C74 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 d6 5 c3
+C75 西班牙开局，现代斯坦尼茨防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 d6 5 c3Bd7
+C76 西班牙开局，现代斯坦尼茨防御，侧翼象防御（布龙斯坦防御），1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4d6 5 c3 Bd7 6 d4 g6
+C77 西班牙开局，摩菲防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6
+C78 西班牙开局，摩菲防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O
+C79 西班牙开局，延迟斯坦尼茨防御(俄罗斯防御)，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5O-O d6
+C80 西班牙开局，开放变例（塔拉什防御、苏格兰变例），1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5O-O Nxe4
+C81 西班牙开局，开放变例，霍维尔攻击，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-ONxe4 6 d4 b5 7 Bb3 d5 8 dxe5 Be6
+C82 西班牙开局，开放变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Nxe4 6 d4b5 7 Bb3 d5 8 dxe5 Be6 9 c3
+C83 西班牙开局，开放变例，古典体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Nxe46 d4 b5 7 Bb3 d5 8 dxe5 Be6
+C84 西班牙开局，封闭体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7
+C85 西班牙开局，兑换变例双重延迟，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6Bxc6 dxc6
+C86 西班牙开局，沃罗尔攻击，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6Qe2
+C87 西班牙开局，封闭体系，阿维尔巴赫变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-OBe7 6 Re1 d6
+C88 西班牙开局，封闭体系，反马歇尔弃兵变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-OBe7 6 Re1 b5 7 Bb3
+C89 西班牙开局，封闭体系，马歇尔弃兵，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be76 Re1 b5 7 Bb3 O-O 8 c3 d5
+C90 西班牙开局，封闭体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6 Re1b5 7 Bb3 O-O 8 c3 d6
+C91 西班牙开局，封闭体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6 Re1b5 7 Bb3 O-O 8 c3 d6 9 d4
+C92 西班牙开局，封闭体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6 Re1b5 7 Bb3 O-O 8 c3 d6 9 h3
+C93 西班牙开局，封闭体系，斯梅斯洛夫防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-OBe7 6 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 h6
+C94 西班牙开局，封闭体系，布列热尔防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-OBe7 6 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 Nb8
+C95 西班牙开局，封闭体系，布列热尔防御，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-OBe7 6 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 Nb8 10 d4
+C96 西班牙开局，封闭体系，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be7 6 Re1b5 7 Bb3 O-O 8 c3 d6 9 h3 Na5 10 Bc2
+C97 西班牙开局，封闭体系，奇戈林变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be76 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 Na5 10 Bc2 c5 11 d4 Qc7
+C98 西班牙开局，封闭体系，奇戈林变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be76 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 Na5 10 Bc2 c5 11 d4 Qc7 12 Nbd2Nc6
+C99 西班牙开局，封闭体系，奇戈林变例，1 e4 e5 2 Nf3 Nc6 3 Bb5 a6 4 Ba4 Nf6 5 O-O Be76 Re1 b5 7 Bb3 O-O 8 c3 d6 9 h3 Na5 10 Bc2 c5 11 d4 Qc7 12 Nbd2cxd4 13 cxd4
+D00 后兵开局，1 d4 d5
+D01 后兵开局，里赫特尔-威列索夫攻击，1 d4 d5 2 Nc3 Nf6 3 Bg5
+D02 后兵开局，1 d4 d5 2 Nf3
+D03 后兵开局，托雷攻击（塔塔科维尔变例），1 d4 d5 2 Nf3 Nf6 3 Bg5
+D04 后兵开局，1 d4 d5 2 Nf3 Nf6 3 e3
+D05 后兵开局，楚克尔托特变例，1 d4 d5 2 Nf3 Nf6 3 e3 e6
+D06 拒绝后翼弃兵局，1 d4 d5 2 c4
+D07 拒绝后翼弃兵局，奇戈林防御，1 d4 d5 2 c4 Nc6
+D08 拒绝后翼弃兵局，阿尔宾反弃兵，1 d4 d5 2 c4 e5
+D09 拒绝后翼弃兵局，阿尔宾反弃兵，1 d4 d5 2 c4 e5 3 dxe5 d4 4 Nf3 Nc6 5 g3
+D10 拒绝后翼弃兵局，斯拉夫防御，1 d4 d5 2 c4 c6
+D11 拒绝后翼弃兵局，斯拉夫防御，1 d4 d5 2 c4 c6 3 Nf3
+D12 拒绝后翼弃兵局，斯拉夫防御，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 e3 Bf5
+D13 拒绝后翼弃兵局，斯拉夫防御，兑换变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 cxd5 cxd5
+D14 拒绝后翼弃兵局，斯拉夫防御，兑换变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 cxd5 cxd5 5 Nc3Nc6 6 Bf4 Bf5
+D15 拒绝后翼弃兵局，斯拉夫防御，兑换变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 Nc3
+D16 拒绝后翼弃兵局，斯拉夫防御，阿拉宾变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 Nc3 dxc4 5a4
+D17 拒绝后翼弃兵局，斯拉夫防御，捷克防御，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 Nc3 dxc4 5 a4Bf5
+D18 拒绝后翼弃兵局，斯拉夫防御，荷兰变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 Nc3 dxc4 5 a4Bf5 6 e3
+D19 拒绝后翼弃兵局，斯拉夫防御，荷兰变例，1 d4 d5 2 c4 c6 3 Nf3 Nf6 4 Nc3 dxc4 5 a4Bf5 6 e3 e6 7 Bxc4 Bb4 8 O-O O-O 9 Qe2
+D20 接受后翼弃兵局，1 d4 d5 2 c4 dxc4
+D21 接受后翼弃兵局，1 d4 d5 2 c4 dxc4 3 Nf3
+D22 接受后翼弃兵局，阿廖欣防御，1 d4 d5 2 c4 dxc4 3 Nf3 a6 4 e3 Bg4 5 Bxc4 e6 6d5
+D23 接受后翼弃兵局，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6
+D24 接受后翼弃兵局，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 Nc3
+D25 接受后翼弃兵局，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 e3
+D26 接受后翼弃兵局，古典变例，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 e3 e6
+D27 接受后翼弃兵局，古典变例，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 e3 e6 5 Bxc4 c5 6O-O a6
+D28 接受后翼弃兵局，古典变例，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 e3 e6 5 Bxc4 c5 6O-O a6 7 Qe2
+D29 接受后翼弃兵局，古典变例，1 d4 d5 2 c4 dxc4 3 Nf3 Nf6 4 e3 e6 5 Bxc4 c5 6O-O a6 7 Qe2 b5 8 Bb3 Bb7
+D30 拒绝后翼弃兵局，1 d4 d5 2 c4 e6
+D31 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3
+D32 拒绝后翼弃兵局，塔拉什防御，1 d4 d5 2 c4 e6 3 Nc3 c5
+D33 拒绝后翼弃兵局，塔拉什防御，施莱切特-鲁宾斯坦体系，1 d4 d5 2 c4 e6 3 Nc3 c5 4 cxd5 exd55 Nf3 Nc6 6 g3
+D34 拒绝后翼弃兵局，塔拉什防御，1 d4 d5 2 c4 e6 3 Nc3 c5 4 cxd5 exd5 5 Nf3 Nc6 6g3 Nf6 7 Bg2 Be7
+D35 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6
+D36 拒绝后翼弃兵局，兑换变例，局面路线，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 cxd5 exd5 5 Bg5c6 6 Qc2
+D37 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3
+D38 拒绝后翼弃兵局，拉戈金变例，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 Bb4
+D39 拒绝后翼弃兵局，拉戈金变例，维也纳体系，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 Bb4 5 Bg5dxc4
+D40 拒绝后翼弃兵局，半塔拉什防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c5
+D41 拒绝后翼弃兵局，半塔拉什防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c5 5 cxd5
+D42 拒绝后翼弃兵局，半塔拉什防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c5 5 cxd5 Nxd5 6e3 Nc6 7 Bd3
+D43 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6
+D44 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 Bg5dxc4
+D45 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 e3
+D46 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 e3 Nbd7 6Bd3
+D47 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 e3 Nbd7 6Bd3 dxc4 7 Bxc4
+D48 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 e3 Nbd7 6Bd3 dxc4 7 Bxc4 b5 8 Bd3 a6
+D49 拒绝后翼弃兵局，半斯拉夫防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Nf3 c6 5 e3 Nbd7 6Bd3 dxc4 7 Bxc4 b5 8 Bd3 a6 9 e4 c5 10 e5 cxd4 11 Nxb5
+D50 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5
+D51 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Nbd7
+D52 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Nbd7 5 e3 c6 6Nf3
+D53 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7
+D54 拒绝后翼弃兵局，反新正统变例，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6Rc1
+D55 拒绝后翼弃兵局，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6Nf3
+D56 拒绝后翼弃兵局，拉斯克防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6Nf3 h6 7 Bh4
+D57 拒绝后翼弃兵局，拉斯克防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6Nf3 h6 7 Bh4 Ne4 8 Bxe7 Qxe7
+D58 拒绝后翼弃兵局，塔塔科维尔(马卡贡诺夫-邦达列夫斯基)体系，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5Be7 5 e3 O-O 6 Nf3 h6 7 Bh4 b6
+D59 拒绝后翼弃兵局，塔塔科维尔体体系，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6Nf3 h6 7 Bh4 b6 8 cxd5 Nxd5
+D60 拒绝后翼弃兵局，正统防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6 Nf3Nbd7
+D61 拒绝后翼弃兵局，正统防御，鲁宾斯坦攻击，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3O-O 6 Nf3 Nbd7 7 Qc2
+D62 拒绝后翼弃兵局，正统防御，鲁宾斯坦攻击，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3O-O 6 Nf3 Nbd7 7 Qc2 c5 8 cxd5
+D63 拒绝后翼弃兵局，正统防御，鲁宾斯坦攻击，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3O-O 6 Nf3 Nbd7 7 Rc1
+D64 拒绝后翼弃兵局，正统防御，鲁宾斯坦攻击，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3O-O 6 Nf3 Nbd7 7 Rc1 c6 8 Qc2
+D65 拒绝后翼弃兵局，正统防御，鲁宾斯坦攻击，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3O-O 6 Nf3 Nbd7 7 Rc1 c6 8 Qc2 a6 9 cxd5
+D66 拒绝后翼弃兵局，正统防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6 Nf3Nbd7 7 Rc1 c6 8 Bd3
+D67 拒绝后翼弃兵局，正统防御，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O 6 Nf3Nbd7 7 Rc1 c6 8 Bd3 dxc4 9 Bxc4 Nd5
+D68 拒绝后翼弃兵局，正统防御，古典体系，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O6 Nf3 Nbd7 7 Rc1 c6 8 Bd3 dxc4
+D69 拒绝后翼弃兵局，正统防御，古典体系，1 d4 d5 2 c4 e6 3 Nc3 Nf6 4 Bg5 Be7 5 e3 O-O6 Nf3 Nbd7 7 Rc1 c6 8 Bd3 dxc4
+D70 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 f3 d5
+D71 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5
+D72 新格林菲尔德防御，5.cd主变，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 cxd5 Nxd56 e4 Nb6 7 Ne2
+D73 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3
+D74 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6 cxd5Nxd5 7 O-O
+D75 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6 cxd5Nxd5 7 O-O c5 8 dxc5
+D76 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6 cxd5Nxd5 7 O-O Nb6
+D77 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6O-O
+D78 新格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6 O-Oc6
+D79 新格林菲尔德防御，6.O-O主变，1 d4 Nf6 2 c4 g6 3 g3 d5 4 Bg2 Bg7 5 Nf3 O-O 6O-O c6 7 cxd5 cxd5
+D80 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5
+D81 格林菲尔德防御，俄罗斯变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Qb3
+D82 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Bf4
+D83 格林菲尔德防御，弃兵变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Bf4 Bg7 5 e3 O-O
+D84 格林菲尔德防御，接受弃兵变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Bf4 Bg7 5 e3 O-O 6cxd5 Nxd5 7 Nxd5 Qxd5 8 Bxc7
+D85 格林菲尔德防御，兑换变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 cxd5 Nxd5
+D86 格林菲尔德防御，兑换变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 cxd5 Nxd5 5 e4 Nxc3 6bxc3 Bg7 7 Bc4
+D87 格林菲尔德防御，兑换变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 cxd5 Nxd5 5 e4 Nxc3 6bxc3 Bg7 7 Bc4 O-O 8 Ne2 c5
+D88 格林菲尔德防御，斯帕斯基变例的主变（10…cd，11.cd），1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 cxd5Nxd5 5 e4 Nxc3 6 bxc3 Bg7 7 Bc4 O-O 8 Ne2
+D89 格林菲尔德防御，斯帕斯基变例的主变（13.Bd3），1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 cxd5 Nxd55 e4 Nxc3 6 bxc3 Bg7 7 Bc4 O-O 8 Ne2
+D90 格林菲尔德防御，三马变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3
+D91 格林菲尔德防御，三马变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Bg5
+D92 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Bf4
+D93 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Bf4 O-O 6e3
+D94 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 e3
+D95 格林菲尔德防御，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 e3 O-O 6Qb3
+D96 格林菲尔德防御，俄罗斯变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Qb3
+D97 格林菲尔德防御，俄罗斯变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Qb3 dxc4 6Qxc4 O-O 7 e4
+D98 格林菲尔德防御，俄罗斯变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Qb3 dxc4 6Qxc4 O-O 7 e4 Bg4
+D99 格林菲尔德防御，斯梅斯洛夫变例，1 d4 Nf6 2 c4 g6 3 Nc3 d5 4 Nf3 Bg7 5 Qb3 dxc46 Qxc4 O-O 7 e4 Bg4 8 Be3
+E00 后兵开局，1 d4 Nf6 2 c4 e6
+E01 卡塔龙开局，封闭体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2
+E02 卡塔龙开局，开放体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 dxc4 5 Qa4+
+E03 卡塔龙开局，开放体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 dxc4 5 Qa4+ Nbd7 6Qxc4
+E04 卡塔龙开局，开放体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 dxc4 5 Nf3
+E05 卡塔龙开局，开放体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 dxc4 5 Nf3 Be7
+E06 卡塔龙开局，封闭体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 Be7 5 Nf3
+E07 卡塔龙开局，封闭体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 Be7 5 Nf3 O-O 6 O-ONbd7
+E08 卡塔龙开局，封闭体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 Be7 5 Nf3 O-O 6 O-ONbd7 7 Qc2
+E09 卡塔龙开局，封闭体系，1 d4 Nf6 2 c4 e6 3 g3 d5 4 Bg2 Be7 5 Nf3 O-O 6 O-ONbd7 7 Qc2 c6 8 Nbd2
+E10 后兵开局，1 d4 Nf6 2 c4 e6 3 Nf3
+E11 波刚-印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 Bb4+
+E12 新印度防御（后翼印度防御），1 d4 Nf6 2 c4 e6 3 Nf3 b6
+E13 新印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 Nc3 Bb7 5 Bg5 h6 6 Bh4Bb4
+E14 新印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 e3
+E15 新印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 g3
+E16 新印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 g3 Bb7 5 Bg2 Bb4+
+E17 新印度防御，1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 g3 Bb7 5 Bg2 Be7
+E18 新印度防御，旧主变（7.Nc3），1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 g3 Bb7 5 Bg2 Be7 6O-O O-O 7 Nc3
+E19 新印度防御，旧主变（9.Qxc3），1 d4 Nf6 2 c4 e6 3 Nf3 b6 4 g3 Bb7 5 Bg2 Be76 O-O O-O 7 Nc3 Ne4 8 Qc2 Nxc3
+E20 尼姆佐维奇防御（尼姆佐维奇印度防御），1 d4 Nf6 2 c4 e6 3 Nc3 Bb4
+E21 尼姆佐维奇防御，三马变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Nf3
+E22 尼姆佐维奇防御，斯皮尔曼变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qb3
+E23 尼姆佐维奇防御，斯皮尔曼变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qb3 c5 5 dxc5Nc6
+E24 尼姆佐维奇防御，杰米什变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5bxc3
+E25 尼姆佐维奇防御，杰米什变例，凯列斯变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5bxc3 c5 6 f3 d5 7 cxd5
+E26 尼姆佐维奇防御，杰米什变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5 bxc3 c5 6e3
+E27 尼姆佐维奇防御，杰米什变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5 bxc3O-O
+E28 尼姆佐维奇防御，杰米什变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5 bxc3 O-O6 e3
+E29 尼姆佐维奇防御，杰米什变例，主变，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 a3 Bxc3+ 5 bxc3O-O 6 e3 c5 7 Bd3 Nc6
+E30 尼姆佐维奇防御，列宁格勒变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Bg5
+E31 尼姆佐维奇防御，列宁格勒变例主变，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Bg5 h6 5 Bh4 c5 6d5 d6
+E32 尼姆佐维奇防御，古典体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2
+E33 尼姆佐维奇防御，古典体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 Nc6
+E34 尼姆佐维奇防御，古典体系，诺阿变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 d5
+E35 尼姆佐维奇防御，古典体系，诺阿变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 d5 5 cxd5exd5
+E36 尼姆佐维奇防御，古典体系，诺阿变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 d5 5a3
+E37 尼姆佐维奇防御，古典体系，诺阿变例主变，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 d5 5 a3Bxc3+ 6 Qxc3 Ne4 7 Qc2
+E38 尼姆佐维奇防御，古典体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 c5
+E39 尼姆佐维奇防御，古典体系，彼尔茨变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 Qc2 c5 5 dxc5O-O
+E40 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3
+E41 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 c5
+E42 尼姆佐维奇防御，鲁宾斯坦体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 c5 5 Ne2
+E43 尼姆佐维奇防御，菲舍尔变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 b6
+E44 尼姆佐维奇防御，菲舍尔变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 b6 5 Ne2
+E45 尼姆佐维奇防御，布龙斯坦变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 b6 5 Ne2Ba6
+E46 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O
+E47 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Bd3
+E48 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Bd3 d5
+E49 尼姆佐维奇防御，鲍特维尼克体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Bd3 d5 6a3 Bxc3+ 7 bxc3
+E50 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3
+E51 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5
+E52 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3b6
+E53 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3c5
+E54 尼姆佐维奇防御，格里戈利奇体系，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6Bd3 c5 7 O-O dxc4 8 Bxc4
+E55 尼姆佐维奇防御，格里戈利奇体系，布龙斯坦变例，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5Nf3 d5 6 Bd3 c5 7 O-O dxc4 8 Bxc4 Nbd7
+E56 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3 c5 7O-O Nc6
+E57 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3 c5 7O-O Nc6 8 a3 dxc4
+E58 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3 c5 7O-O Nc6 8 a3 Bxc3 9 bxc3
+E59 尼姆佐维奇防御，1 d4 Nf6 2 c4 e6 3 Nc3 Bb4 4 e3 O-O 5 Nf3 d5 6 Bd3 c5 7O-O Nc6 8 a3 Bxc3 9 bxc3 dxc4 10 Bxc4
+E60 古印度防御（王翼印度防御），1 d4 Nf6 2 c4 g6
+E61 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3
+E62 古印度防御，侧翼象变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3
+E63 古印度防御，侧翼象变例，潘诺变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O 6Bg2 Nc6 7 O-O a6
+E64 古印度防御，侧翼象变例，南斯拉夫体系，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O6 Bg2 c5
+E65 古印度防御，侧翼象变例，南斯拉夫体系，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O6 Bg2 c5 7 O-O
+E66 古印度防御，侧翼象变例，潘诺变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O 6Bg2 c5 7 O-O Nc6 8 d5
+E67 古印度防御，侧翼象变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O 6 Bg2Nbd7
+E68 古印度防御，侧翼象变例，古典变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O 6Bg2 Nbd7 7 O-O e5 8 e4
+E69 古印度防御，侧翼象变例，古典变例主变，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 Nf3 d6 5 g3 O-O6 Bg2 Nbd7 7 O-O e5 8 e4 c6 9 h3
+E70 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4
+E71 古印度防御，马卡贡诺夫体系，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 h3
+E72 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 g3
+E73 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Be2
+E74 古印度防御，阿维尔巴赫变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Be2 O-O 6Bg5 c5
+E75 古印度防御，阿维尔巴赫变例主变，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Be2 O-O 6Bg5 c5 7 d5 e6
+E76 古印度防御，四兵进攻，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f4
+E77 古印度防御，四兵进攻，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f4 O-O 6Be2
+E78 古印度防御，四兵进攻，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f4 O-O 6 Be2 c57 Nf3
+E79 古印度防御，四兵进攻主变，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f4 O-O 6 Be2c5 7 Nf3 cxd4 8 Nxd4 Nc6 9 Be3
+E80 古印度防御，杰米什变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3
+E81 古印度防御，杰米什变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O
+E82 古印度防御，杰米什变例，双侧翼象变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O6 Be3 b6
+E83 古印度防御，杰米什变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6 Be3Nc6
+E84 古印度防御，杰米什变例，潘诺变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 Nc6 7 Nge2 a6 8 Qd2 Rb8
+E85 古印度防御，杰米什变例，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 e5
+E86 古印度防御，杰米什变例，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 e5 7 Nge2 c6
+E87 古印度防御，杰米什变例，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 e5 7 d5
+E88 古印度防御，杰米什变例，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 e5 7 d5 c6
+E89 古印度防御，杰米什变例，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 f3 O-O 6Be3 e5 7 d5 c6 8 Nge2 cxd5
+E90 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3
+E91 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2
+E92 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2 e5
+E93 古印度防御，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2 e5 7d5 Nbd7
+E94 古印度防御，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2e5 7 O-O
+E95 古印度防御，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2e5 7 O-O Nbd7 8 Re1
+E96 古印度防御，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2e5 7 O-O Nbd7 8 Re1 c6 9 Bf1 a5
+E97 古印度防御，正统变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3 O-O 6 Be2e5 7 O-O Nc6
+E98 古印度防御，正统变例，阿朗宁－泰曼诺夫变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3O-O 6 Be2 e5 7 O-O Nc6 8 d5 Ne7 9 Ne1
+E99 古印度防御，正统变例，阿朗宁－泰曼诺夫变例，1 d4 Nf6 2 c4 g6 3 Nc3 Bg7 4 e4 d6 5 Nf3O-O 6 Be2 e5 7 O-O Nc6 8 d5 Ne7 9 Ne1 Nd7 10 f3 f5
