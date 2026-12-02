@@ -40,6 +40,7 @@ import {
   School,
   Hand,
   ScanSearch,
+  Sparkles,
   Target,
   Megaphone,
   MessageSquare,
@@ -105,6 +106,7 @@ import { mountClassHomework } from './ui/classHomework.js';
 import { mountClassAttendance } from './ui/classAttendance.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
+import { mountStatsPanel } from './ui/statsPanel.js';
 import { normalizeBoardStyle, normalizePieceStyle, setPieceStyle } from './game/appearance.js';
 import { moveSoundKind, playMoveSound, setMoveSoundEnabled, unlockMoveAudio } from './game/moveAudio.js';
 import { identifyOpening } from './game/opening.js';
@@ -168,6 +170,7 @@ createIcons({
     School,
     Hand,
     ScanSearch,
+    Sparkles,
     Target,
     Megaphone,
     MessageSquare,
@@ -5513,7 +5516,7 @@ const libraryPanel = mountLibrary({
  * it is the room: signing out stops watching it, since the referee will not
  * take another move from a seat that is no longer signed in.
  */
-/** 见 ui/coachPref.js、ui/coachApp.js、ui/coachProfile.js、ui/coachDirectory.js。
+/** 见 ui/coachPref.js、ui/coachApp.js、ui/coachProfile.js、ui/coachDirectory.js、ui/statsPanel.js。
  * 用 let 而不是 const：下面 mountAccount 会同步 paint 一次，那一次的 onIdentity
  * 就要读这几个变量，声明在它后面会撞暂时性死区。 */
 let coachPref = null;
@@ -5523,6 +5526,7 @@ let coachDirectory = null;
 let coachLightbox = null;
 let coachEnrollment = null;
 let coachComplaint = null;
+let statsPanel = null;
 let identityReady = false;
 let boardPlayerId = null;
 
@@ -5568,6 +5572,8 @@ account = mountAccount({
     // 退出之后【填我的教练资料】要立刻收掉，名录上"这是我"那一枚也一样；
     // 登录之后问一次资料，那颗按钮才知道该说"填"还是"改"。
     coachProfile?.refresh();
+    // 面板开着的时候换了身份，那些数字就属于下一个人了，立刻重问一次。
+    statsPanel?.reload();
   },
 });
 
@@ -5600,6 +5606,16 @@ coachPref = mountCoachPref({
   openAccount: (which) => account.open(which),
   // 偏好一改，名录那一列的顺序就得重算（排序在界面这一侧，见 game/coachMatch.js）。
   onPrefChange: () => coachDirectory?.rerender(),
+});
+
+/**
+ * 【AI军师】：顶栏那颗按钮开的一层统计（见 ui/statsPanel.js、v1/chess_stats.php）。
+ * 门槛都算在接口那边，这里只照 ready/reason 摆数字，所以只要两样东西 ——
+ * 现在是谁，以及怎么把人送去登录。
+ */
+statsPanel = mountStatsPanel({
+  player: () => account.player(),
+  openAccount: (which) => account.open(which),
 });
 
 /** 预约与投诉都先在前端确认邮箱验证；服务端仍从会话重新判定身份。 */

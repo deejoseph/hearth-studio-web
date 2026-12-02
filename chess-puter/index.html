@@ -97,6 +97,11 @@
           <a class="btn btn-ghost btn-sm feedback-link" href="mailto:admin@ichessgeek.com?subject=%E5%9B%BD%E8%B1%A1%E5%B9%B3%E5%8F%B0%E5%BB%BA%E8%AE%AE"
              title="给开发者发邮件：admin@ichessgeek.com">建议直通车</a>
           <span class="topbar-note" id="topbar-note">电脑对弈</span>
+          <button class="btn btn-ghost btn-sm stats-entry" id="stats-entry" type="button"
+                  aria-haspopup="dialog" aria-controls="stats-dialog" title="看你自己的对局统计">
+            <i data-lucide="sparkles"></i>
+            <span>AI军师</span>
+          </button>
           <button class="account-chip" id="account-chip" type="button" aria-haspopup="dialog" aria-controls="account-dialog">
             <i data-lucide="user"></i>
             <span class="account-chip-name" id="account-chip-label">登录</span>
@@ -718,6 +723,22 @@
           <button class="btn btn-primary" id="account-close-btn" type="button">关闭</button>
         </div>
       </div>
+    </dialog>
+
+    <!-- 数据分析面板：每个版块的骨架由 ui/statsPanel.js 按后端 ready/reason 填，
+         这里只留挂载点，避免界面自己另算一套「数据够不够」。 -->
+    <dialog class="dialog stats-dialog" id="stats-dialog" aria-labelledby="stats-title">
+      <div class="stats-head">
+        <div class="stats-head-copy">
+          <h2 class="dialog-title" id="stats-title">AI军师</h2>
+          <p class="dialog-sub">看你自己的进步 —— 数字都来自你存下来的对局和复盘。</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="stats-close" type="button">关闭</button>
+      </div>
+      <div class="stats-ranges" id="stats-ranges" role="group" aria-label="时间范围"></div>
+      <p class="stats-status" id="stats-status" role="status" hidden></p>
+      <div class="stats-blocks" id="stats-blocks"></div>
+      <button class="btn btn-primary stats-signin" id="stats-signin" type="button" hidden>去登录</button>
     </dialog>
 
     <dialog class="dialog library-dialog" id="library-dialog" aria-labelledby="library-title">

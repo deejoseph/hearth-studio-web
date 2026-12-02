@@ -4415,6 +4415,156 @@ html[lang="en"] .coach-photo-cell.broken::after {
 }
 
 /* ------------------------------------------------------------------ */
+/* AI军师（stats panel，见 ui/statsPanel.js）                            */
+/* ------------------------------------------------------------------ */
+
+.dialog.stats-dialog {
+  width: min(96vw, 900px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  padding: 16px;
+  text-align: left;
+}
+
+.stats-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stats-head-copy {
+  min-width: 0;
+}
+
+.stats-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.stats-range.selected {
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
+.stats-status {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.stats-signin {
+  margin-top: 14px;
+  width: 100%;
+}
+
+.stats-blocks {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.stats-block {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.stats-block-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.stats-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--accent-tint);
+}
+
+.stats-kpi .stats-value {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-rows {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.stats-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 6px;
+}
+
+.stats-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.stats-row .stats-value {
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-label {
+  color: var(--muted);
+}
+
+.stats-note,
+.stats-empty {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+@media (min-width: 720px) {
+  .dialog.stats-dialog {
+    padding: 22px 24px;
+  }
+
+  .stats-kpis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stats-blocks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .stats-block[data-stats-block='totals'] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Toast                                                               */
 /* ------------------------------------------------------------------ */
 

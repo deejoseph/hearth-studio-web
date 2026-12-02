@@ -15,6 +15,7 @@ import learnTactics from '../src/i18n/dict-learn-tactics.json';
 import accountReview from '../src/i18n/dict-account-review.json';
 import coach from '../src/i18n/dict-coach.json';
 import misc from '../src/i18n/dict-misc.json';
+import stats from '../src/i18n/dict-stats.json';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,7 +24,7 @@ afterEach(() => {
 
 describe('interface language', () => {
   it('keeps every dictionary entry usable', () => {
-    for (const dictionary of [core, learnTactics, accountReview, coach, misc]) {
+    for (const dictionary of [core, learnTactics, accountReview, coach, misc, stats]) {
       for (const [source, target] of Object.entries(dictionary)) {
         expect(source.trim(), 'dictionary source').not.toBe('');
         expect(typeof target, source).toBe('string');
@@ -147,6 +148,22 @@ describe('interface language', () => {
     expect(translateText('答案：e2e4 → e7e5')).toBe('Solution: e2e4 → e7e5');
     expect(translateText('这份作业的内容不对，请老师重新布置。'))
       .toBe('The homework content is invalid. Ask the teacher to assign it again.');
+  });
+
+  it('translates every AI Advisor label and empty state', () => {
+    setLanguage('en', { persist: false });
+    for (const source of Object.keys(stats)) {
+      const rendered = translateText(source);
+      expect(rendered, source).not.toBe(source);
+      expect(rendered, source).not.toMatch(/[\u3400-\u9fff]/);
+    }
+    expect(translateText('每条开局线要满 5 盘才列出来。'))
+      .toBe('Each opening line needs 5 games before it is listed.');
+    expect(translateText('每条开局线要满 1 盘才列出来。'))
+      .toBe('Each opening line needs 1 game before it is listed.');
+    expect(translateText('电脑 12 · 讲解 5 · 在线 3'))
+      .toBe('Computer 12 · Two Players 5 · Online 3');
+    expect(translateText('电脑 0 · 讲解 0 · 在线 1')).toBe('Computer 0 · Two Players 0 · Online 1');
   });
 
   it('leaves technical chess notation untouched', () => {

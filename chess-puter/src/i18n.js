@@ -3,10 +3,11 @@ import learnTactics from './i18n/dict-learn-tactics.json';
 import accountReview from './i18n/dict-account-review.json';
 import coach from './i18n/dict-coach.json';
 import misc from './i18n/dict-misc.json';
+import stats from './i18n/dict-stats.json';
 
 const STORAGE_KEY = 'chess-language';
 const CHINESE = /[\u2018-\u201d\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/;
-const DICTIONARY = { ...learnTactics, ...coach, ...misc, ...accountReview, ...core };
+const DICTIONARY = { ...learnTactics, ...coach, ...misc, ...stats, ...accountReview, ...core };
 const NORMALIZED_DICTIONARY = Object.fromEntries(
   Object.entries(DICTIONARY)
     .filter(([source]) => source === source.trim())
@@ -127,6 +128,13 @@ function renderPattern(source) {
 
   match = source.match(/^这\s*(\d+)\s*局会从这台设备和服务器删掉。/);
   if (match) return `${countLabel(match[1], 'game')} will be deleted from this device and the server. Export any games you want to keep first.`;
+
+  // 【AI军师】里两句带数字的话（见 ui/statsPanel.js）。模式那三个词跟页签一致。
+  match = source.match(/^每条开局线要满\s*(\d+)\s*盘才列出来。$/);
+  if (match) return `Each opening line needs ${countLabel(match[1], 'game')} before it is listed.`;
+
+  match = source.match(/^电脑\s*(\d+)\s*·\s*讲解\s*(\d+)\s*·\s*在线\s*(\d+)$/);
+  if (match) return `Computer ${match[1]} · Two Players ${match[2]} · Online ${match[3]}`;
 
   match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*节$/);
   if (match) return `Lesson ${match[1]} / ${match[2]}`;
