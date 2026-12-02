@@ -83,13 +83,16 @@ $sansJson = json_encode($game['sans'], JSON_UNESCAPED_UNICODE);
 $payloadJson = json_encode($game, JSON_UNESCAPED_UNICODE);
 $controlInitial = $game['control'][0] ?? null;
 $controlIncrement = $game['control'][1] ?? null;
-$stmt = $conn->prepare('INSERT INTO chess_library (player_id, game_id, finished_at, mode, level, sans, result, white_name, black_name, control_initial, control_increment, termination, payload, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE finished_at=VALUES(finished_at), mode=VALUES(mode), level=VALUES(level), sans=VALUES(sans), result=VALUES(result), white_name=VALUES(white_name), black_name=VALUES(black_name), control_initial=VALUES(control_initial), control_increment=VALUES(control_increment), termination=VALUES(termination), payload=VALUES(payload), revision=VALUES(revision)');
+// 分析列是从校验过的存档里算出来的，不接客户端报的数（见 chess_library_stats）
+$stats = chess_library_stats($game);
+$stmt = $conn->prepare('INSERT INTO chess_library (player_id, game_id, finished_at, mode, level, sans, result, white_name, black_name, control_initial, control_increment, termination, payload, revision, ply_count, opening_eco, opening_name, accuracy, blunders, mistakes, inaccuracies, player_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE finished_at=VALUES(finished_at), mode=VALUES(mode), level=VALUES(level), sans=VALUES(sans), result=VALUES(result), white_name=VALUES(white_name), black_name=VALUES(black_name), control_initial=VALUES(control_initial), control_increment=VALUES(control_increment), termination=VALUES(termination), payload=VALUES(payload), revision=VALUES(revision), ply_count=VALUES(ply_count), opening_eco=VALUES(opening_eco), opening_name=VALUES(opening_name), accuracy=VALUES(accuracy), blunders=VALUES(blunders), mistakes=VALUES(mistakes), inaccuracies=VALUES(inaccuracies), player_color=VALUES(player_color)');
 if (!$stmt) {
     $conn->rollback();
     chess_err('service');
 }
 $stmt->bind_param(
-    'isisissssiissi',
+    // 第 5 位原本是 i：level 是难度名（'medium'），按整型绑会被压成 0
+    'isissssssiissiissiiiis',
     $playerId,
     $game['id'],
     $game['at'],
@@ -103,7 +106,15 @@ $stmt->bind_param(
     $controlIncrement,
     $game['termination'],
     $payloadJson,
-    $game['revision']
+    $game['revision'],
+    $stats['plyCount'],
+    $stats['openingEco'],
+    $stats['openingName'],
+    $stats['accuracy'],
+    $stats['blunders'],
+    $stats['mistakes'],
+    $stats['inaccuracies'],
+    $game['color']
 );
 if (!$stmt->execute()) {
     $stmt->close();

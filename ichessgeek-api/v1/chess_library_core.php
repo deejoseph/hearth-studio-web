@@ -116,6 +116,71 @@ function chess_library_review($value, $sans) {
     return ['results' => $results, 'sans' => $reviewSans, 'fens' => $fens];
 }
 
+// 开局识别只存 ECO 码加一个展示用的名字：聚合一律按码走，名字是浏览器那份词典
+// 出的标签，换语言会变，不能当键用。字段不对就自己丢掉 —— 一个开局名不能把
+// 整局存档退回 400，对局记录比标签值钱。
+function chess_library_opening($value) {
+    if (!is_array($value)) {
+        return null;
+    }
+    $eco = $value['eco'] ?? '';
+    $name = $value['name'] ?? '';
+    if (!is_string($eco) || !preg_match('/^[A-E][0-9]{2}$/', $eco)) {
+        return null;
+    }
+    if (!is_string($name) || $name === '' || strlen($name) > 120) {
+        return null;
+    }
+    return ['eco' => $eco, 'name' => $name];
+}
+
+// 本设备执的那一方，战绩要按它把白方视角的 result 换成 win/loss/draw。
+// 讲解与课堂两边是同一个人（或多人共用棋盘），没有「我方」，存 null。
+function chess_library_color($value) {
+    return in_array($value, ['w', 'b'], true) ? $value : null;
+}
+
+// 把复盘压成几列，统计端点不必逐行解 JSON。数字全部从服务端校验过的 review 里算，
+// 不采信客户端报上来的计数。没复盘的对局留 NULL 而不是 0 或 100：那三种都会被
+// 聚合当成「算过」。
+function chess_library_stats($game) {
+    $review = is_array($game['review'] ?? null) ? $game['review'] : null;
+    $stats = [
+        'plyCount' => count($game['sans']),
+        'openingEco' => $game['opening']['eco'] ?? null,
+        'openingName' => $game['opening']['name'] ?? null,
+        'accuracy' => null,
+        'blunders' => null,
+        'mistakes' => null,
+        'inaccuracies' => null,
+    ];
+    if ($review === null) {
+        return $stats;
+    }
+    $counts = ['blunder' => 0, 'mistake' => 0, 'inaccuracy' => 0];
+    $scores = [];
+    foreach ($review['results'] as $result) {
+        if (isset($counts[$result['classification']])) {
+            $counts[$result['classification']]++;
+        }
+        if (!array_key_exists('loss', $result)) {
+            continue;
+        }
+        $loss = (float) $result['loss'];
+        if (!is_finite($loss)) {
+            continue;
+        }
+        $scores[] = max(0.0, 100 - $loss / 2);
+    }
+    $stats['blunders'] = $counts['blunder'];
+    $stats['mistakes'] = $counts['mistake'];
+    $stats['inaccuracies'] = $counts['inaccuracy'];
+    if ($scores) {
+        $stats['accuracy'] = (int) round(array_sum($scores) / count($scores));
+    }
+    return $stats;
+}
+
 function chess_library_validate($body) {
     if (!is_array($body)) {
         return null;
@@ -173,6 +238,7 @@ function chess_library_validate($body) {
     $startFen = null;
     $variations = [];
     $review = null;
+    $opening = null;
     if ($version === 2) {
         $startFen = $body['startFen'] ?? null;
         if ($startFen !== null && (!is_string($startFen) || $startFen === '' || strlen($startFen) > 100)) {
@@ -187,6 +253,7 @@ function chess_library_validate($body) {
         if ($review === false) {
             return null;
         }
+        $opening = chess_library_opening($body['opening'] ?? null);
     }
     $game = [
         'v' => 2,
@@ -203,6 +270,8 @@ function chess_library_validate($body) {
         'startFen' => $startFen,
         'variations' => $variations,
         'review' => $review,
+        'opening' => $opening,
+        'color' => chess_library_color($body['color'] ?? null),
         'revision' => $revision,
         'legacy' => $legacy,
     ];

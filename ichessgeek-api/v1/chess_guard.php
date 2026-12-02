@@ -307,6 +307,14 @@ function chess_schema($conn) {
         control_initial INT NULL COMMENT '初始时间（毫秒）',
         control_increment INT NULL COMMENT '增量（秒）',
         termination VARCHAR(24) NOT NULL,
+        ply_count SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '主线手数，没复盘的对局也要计数',
+        opening_eco CHAR(3) NULL COMMENT '终局位置的 ECO 码，开局表现按它聚合',
+        opening_name VARCHAR(120) NULL COMMENT '存档那一刻的开局名，只作展示',
+        accuracy TINYINT UNSIGNED NULL COMMENT '复盘准确率 0-100，NULL 表示没复盘',
+        blunders SMALLINT UNSIGNED NULL COMMENT '恶手数，NULL 表示没复盘',
+        mistakes SMALLINT UNSIGNED NULL,
+        inaccuracies SMALLINT UNSIGNED NULL,
+        player_color CHAR(1) NULL COMMENT '本设备执的颜色 w/b，讲解与课堂为 NULL',
         payload JSON NULL COMMENT 'v2 无损存档：起始 FEN、支线、复盘与版本',
         revision BIGINT NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -314,11 +322,19 @@ function chess_schema($conn) {
         INDEX idx_player_finished (player_id, finished_at DESC),
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    foreach (['payload' => 'JSON NULL', 'revision' => 'BIGINT NOT NULL DEFAULT 0'] as $column => $definition) {
-        $existing = $conn->query("SHOW COLUMNS FROM chess_library LIKE '$column'");
-        if ($existing instanceof mysqli_result && $existing->num_rows === 0) {
-            $conn->query("ALTER TABLE chess_library ADD COLUMN $column $definition");
-        }
+    foreach ([
+        'payload' => 'JSON NULL',
+        'revision' => 'BIGINT NOT NULL DEFAULT 0',
+        'ply_count' => 'SMALLINT UNSIGNED NOT NULL DEFAULT 0',
+        'opening_eco' => 'CHAR(3) NULL',
+        'opening_name' => 'VARCHAR(120) NULL',
+        'accuracy' => 'TINYINT UNSIGNED NULL',
+        'blunders' => 'SMALLINT UNSIGNED NULL',
+        'mistakes' => 'SMALLINT UNSIGNED NULL',
+        'inaccuracies' => 'SMALLINT UNSIGNED NULL',
+        'player_color' => 'CHAR(1) NULL',
+    ] as $column => $definition) {
+        chess_schema_column($conn, 'chess_library', $column, $definition);
     }
     $conn->query("CREATE TABLE IF NOT EXISTS chess_library_tombstones (
         player_id INT NOT NULL,
@@ -337,6 +353,20 @@ function chess_schema($conn) {
         payload JSON NOT NULL,
         revision BIGINT NOT NULL DEFAULT 0,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // 等级分历史：只追加，用来画成长曲线。chess_players.rating 没人写，
+    // 所以曲线只能靠这张表一个一个点攒出来，来源字段就是它可信的前提。
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_rating_history (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        player_id INT NOT NULL,
+        recorded_at BIGINT NOT NULL COMMENT '记录时刻（毫秒）',
+        rating SMALLINT UNSIGNED NOT NULL,
+        source VARCHAR(16) NOT NULL COMMENT 'puzzle 题库分 / self 自报 / coach 教练录入',
+        note VARCHAR(60) NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_player_source_time (player_id, source, recorded_at),
+        INDEX idx_player_recorded (player_id, recorded_at DESC),
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $ready = true;

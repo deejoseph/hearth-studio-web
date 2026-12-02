@@ -605,6 +605,10 @@ function libraryEntryFromBoard(end, previous = null) {
     startFen: fenCore(gameOrigin) === fenCore(START_FEN) ? null : gameOrigin,
     variations: getBranches(),
     review: reviewData,
+    // 终局那一刻认出来的开局：存档里带上，服务端才有的 ECO 码可聚合（#461 开局表现）
+    opening: identifyOpening(gameOrigin, game.history()),
+    // 战绩要按「我」这一方算，而 result 是白方视角；讲解模式两边同一个人，留 null
+    color: previous?.color ?? (mode === 'local' ? null : myColor),
     legacy: previous?.legacy ?? false,
   };
 }

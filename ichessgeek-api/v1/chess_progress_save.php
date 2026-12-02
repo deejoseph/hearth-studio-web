@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/chess_guard.php';
 require_once __DIR__ . '/chess_progress_core.php';
+require_once __DIR__ . '/chess_rating_core.php';
 
 $playerId = chess_player_id();
 if ($playerId === 0) {
@@ -55,14 +56,20 @@ try {
             }
             $stmt->close();
         }
-        return [$merged, $conflicts];
+        return [$merged, $conflicts, $changed];
     });
 } catch (Throwable $e) {
     error_log('chess progress: ' . $e->getMessage());
     chess_err('service');
 }
 
-[$merged, $conflicts] = $result;
+[$merged, $conflicts, $changed] = $result;
+// 等级分曲线只能靠攒点，chess_players.rating 从来没人写。题库分是唯一在动的真实
+// 分数，所以每次同步落一个点。记点失败不动同步本身：chess_rating_record 自己
+// 把错误咽进 error_log 并返回 false，重复的分数由它按最后一个点挡掉。
+if ($changed) {
+    chess_rating_record($conn, $playerId, chess_rating_point(chess_now_ms(), $merged['userRating'], 'puzzle'));
+}
 if ($conflicts) {
     chess_json([
         'ok' => false,

@@ -78,7 +78,9 @@ describe('account isolation', () => {
     addEntry(valid());
     setLibraryPlayer(null);
     expect(loadLibrary()).toEqual([]);
-    addEntry({ ...valid(), id: 'guest' });
+    // at 要早于 g1：两盘同 at 时排序落到 revision，而 revision 取的是 Date.now()，
+    // 先后只隔一毫秒就会翻转断言。
+    addEntry({ ...valid(), id: 'guest', at: 1765999999000 });
     expect(loadLibrary().map((entry) => entry.id)).toEqual(['guest']);
     // 游客 → 账号：这一盘并进来，并且排进待上传，换设备也还在。
     setLibraryPlayer(1);
@@ -402,6 +404,27 @@ describe('lossless v2 records', () => {
       review: entry.review,
       revision: entry.revision,
     });
+  });
+
+  it('keeps the opening label through a write and a reload', () => {
+    const entry = addEntry({ ...valid(), opening: { eco: 'c50', name: 'Italian Game' } })[0];
+    expect(entry.opening).toEqual({ eco: 'C50', name: 'Italian Game' });
+    expect(loadLibrary()[0].opening).toEqual({ eco: 'C50', name: 'Italian Game' });
+  });
+
+  it('drops an unrecognizable opening instead of losing the game', () => {
+    expect(parseEntry({ ...valid(), opening: { eco: 'F00', name: 'x' } }).opening).toBe(null);
+    expect(parseEntry({ ...valid(), opening: { eco: 'C50' } }).opening).toBe(null);
+    expect(parseEntry({ ...valid(), opening: 'C50' }).opening).toBe(null);
+    expect(parseEntry(valid()).opening).toBe(null);
+  });
+
+  it('keeps which side of the board this device played', () => {
+    const entry = addEntry({ ...valid(), result: '0-1', color: 'b' })[0];
+    expect(entry.color).toBe('b');
+    expect(loadLibrary()[0].color).toBe('b');
+    expect(parseEntry({ ...valid(), color: 'white' }).color).toBe(null);
+    expect(parseEntry(valid()).color).toBe(null);
   });
 
   it('rejects reviews attached to a different main line and malformed branches', () => {

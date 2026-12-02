@@ -231,6 +231,22 @@ function parseReview(value, sans) {
   return results.some((result) => result === null) ? null : { results, sans: reviewSans, fens };
 }
 
+// 开局标签：只认 [A-E]xx 的 ECO 码。认不出来就整个丢掉，不退回「未知开局」——
+// 服务端同样按丢掉处理，两边口径要一致。
+function parseOpening(value) {
+  if (!value || typeof value !== 'object') return null;
+  const eco = typeof value.eco === 'string' ? value.eco.toUpperCase() : '';
+  const name = typeof value.name === 'string' ? value.name : '';
+  if (!/^[A-E][0-9]{2}$/.test(eco) || !name || name.length > 120) return null;
+  return { eco, name };
+}
+
+// 本设备执的那一方。讲解模式（local）两边是同一个人，没有「我方」，所以是 null。
+// 认不出来也只丢这个字段：战绩要能算才算，算不了不能把整局存档丢掉。
+function parseColor(value) {
+  return value === 'w' || value === 'b' ? value : null;
+}
+
 export function parseEntry(data) {
   if (!data || typeof data !== 'object' || ![1, FORMAT].includes(data.v)) return null;
   if (data.legacy !== undefined && typeof data.legacy !== 'boolean') return null;
@@ -246,6 +262,7 @@ export function parseEntry(data) {
   let startFen = null;
   let variations = [];
   let review = null;
+  let opening = null;
   if (data.v === FORMAT) {
     if (data.startFen !== undefined && data.startFen !== null) {
       if (typeof data.startFen !== 'string' || data.startFen.length > MAX_FEN_LENGTH || !data.startFen.trim()) return null;
@@ -255,6 +272,7 @@ export function parseEntry(data) {
     if (!variations) return null;
     review = parseReview(data.review, sans);
     if (data.review !== undefined && data.review !== null && !review) return null;
+    opening = parseOpening(data.opening);
   }
 
   const revision = isRevision(data.revision) ? data.revision : Math.round(data.at);
@@ -272,6 +290,8 @@ export function parseEntry(data) {
     startFen,
     variations,
     review,
+    opening,
+    color: parseColor(data.color),
     revision,
     legacy: data.v === 1 || data.legacy === true,
   };
@@ -292,7 +312,7 @@ function nextRevision(entry) {
 
 function sameContent(a, b) {
   if (!a || !b) return false;
-  const keys = ['at', 'mode', 'level', 'sans', 'result', 'white', 'black', 'control', 'termination', 'startFen', 'variations', 'review'];
+  const keys = ['at', 'mode', 'level', 'sans', 'result', 'white', 'black', 'control', 'termination', 'startFen', 'variations', 'review', 'opening', 'color'];
   return keys.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 }
 
