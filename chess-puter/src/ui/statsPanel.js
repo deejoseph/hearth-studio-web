@@ -10,6 +10,7 @@
  */
 
 import { getStats } from '../net/stats.js';
+import { ensureBackfilled } from '../net/backfill.js';
 import { problemText } from '../net/auth.js';
 import { setUserText } from '../i18n.js';
 
@@ -322,6 +323,9 @@ export function mountStatsPanel({ player, openAccount, fetchImpl }) {
     const myEpoch = ++epoch;
     say('正在统计…');
     clearBlocks();
+    // 补分析列要赶在取数之前：旧行没补过，后端就照实报「没有对局」那种假空态。
+    // 一天一轮、并发共享、失败不出声，全在 net/backfill.js 里判，这里只等它跑完。
+    await ensureBackfilled({ playerId: player()?.id, fetchImpl });
     const reply = await getStats(range, { fetchImpl });
     if (myEpoch !== epoch || !el.dialog.open) return;
     el.signin.hidden = true;

@@ -279,16 +279,16 @@ function textOf(node) {
   return [node.textContent, ...node.children.map(textOf)].filter(Boolean).join(' ');
 }
 
-/** 请求要跑过几层 await，把微任务队列抽干就够了。 */
+/** 请求要跑过几层 await（回填 + 取数），把微任务队列抽干就够了。 */
 const settled = async () => {
-  for (let index = 0; index < 8; index += 1) await Promise.resolve();
+  for (let index = 0; index < 24; index += 1) await Promise.resolve();
 };
 
 let nodes;
 let opened;
 let requests;
 
-function mount(payload, { player = { id: 7 } } = {}) {
+function mount(payload, { player = { id: 7 }, backfilled = true } = {}) {
   nodes = new Map();
   requests = [];
   opened = [];
@@ -301,17 +301,34 @@ function mount(payload, { player = { id: 7 } } = {}) {
     getElementById: get,
     createElement: (name) => fakeNode(name),
   });
+  // 每挂一次换一个空存储：回填那枚「一天一轮」的时间戳不该跨用例串味。
+  const stamped = new Map();
+  vi.stubGlobal('localStorage', {
+    getItem: (key) => (stamped.has(key) ? stamped.get(key) : null),
+    setItem: (key, value) => stamped.set(key, String(value)),
+    removeItem: (key) => stamped.delete(key),
+  });
   const panel = mountStatsPanel({
     // 传函数就当成会变的那个人：换身份的用例要走这条路。
     player: () => (typeof player === 'function' ? player() : player),
     openAccount: (which) => opened.push(which),
     fetchImpl: async (url, init) => {
       requests.push({ url, init });
+      // 取数前先把旧行的分析列补上（net/backfill.js），所以这条 POST 也要有回复。
+      if (url.includes('chess_library_backfill.php')) {
+        const body = backfilled
+          ? { ok: true, scanned: 0, updated: 0, unreadable: 0, nextCursor: 0, done: true }
+          : { ok: false, code: 'service' };
+        return { ok: true, status: 200, json: async () => body };
+      }
       return { ok: payload?.ok !== false, status: payload?.ok === false ? 500 : 200, json: async () => payload };
     },
   });
   return panel;
 }
+
+const statsGets = () => requests.filter((item) => item.url.includes('chess_stats.php'));
+const backfillPosts = () => requests.filter((item) => item.url.includes('chess_library_backfill.php'));
 
 const ranges = () => nodes.get('stats-ranges').children;
 const sections = () => nodes.get('stats-blocks').children;
@@ -341,20 +358,34 @@ describe('AI军师面板的开合与刷新', () => {
     expect(requests.length).toBe(0);
   });
 
-  it('登录后发一次 GET，把六个版块填进挂载点', async () => {
+  it('登录后先发一次回填再发 GET，把六个版块填进挂载点', async () => {
     mount(reply());
     nodes.get('stats-entry').emit('click');
     expect(nodes.get('stats-status').textContent).toBe('正在统计…');
     await settled();
-    expect(requests.length).toBe(1);
-    expect(requests[0].init.method).toBe('GET');
-    expect(requests[0].url).toContain('chess_stats.php?range=30&tz=');
+    expect(requests.length).toBe(2);
+    expect(backfillPosts().length).toBe(1);
+    expect(backfillPosts()[0].init.method).toBe('POST');
+    expect(backfillPosts()[0].init.headers).toEqual({ 'Content-Type': 'application/json' });
+    expect(statsGets().length).toBe(1);
+    expect(statsGets()[0].init.method).toBe('GET');
+    expect(statsGets()[0].url).toContain('chess_stats.php?range=30&tz=');
     expect(nodes.get('stats-status').hidden).toBe(true);
     expect(nodes.get('stats-signin').hidden).toBe(true);
     expect(sections().map((section) => section.dataset.statsBlock))
       .toEqual(['totals', 'record', 'activity', 'quality', 'openings', 'ratings']);
     expect(textOf(sections()[0])).toContain('612');
     expect(textOf(sections()[5])).toContain('1240 / 1305');
+  });
+
+  it('回填坏了不出声，照样把统计取回来', async () => {
+    const panel = mount(reply(), { backfilled: false });
+    await panel.open();
+    await settled();
+    expect(backfillPosts().length).toBe(1);
+    expect(statsGets().length).toBe(1);
+    expect(sections().length).toBe(6);
+    expect(nodes.get('stats-status').textContent).toBe('');
   });
 
   it('接口回同一副空态但 signedIn 为假，就叫人去登录而不是摆六个空版块', async () => {
@@ -372,8 +403,10 @@ describe('AI军师面板的开合与刷新', () => {
     await settled();
     ranges()[4].emit('click');
     await settled();
-    expect(requests.length).toBe(2);
-    expect(requests[1].url).toContain('range=0');
+    // 回填一天一轮，换范围不再撞第二次。
+    expect(statsGets().length).toBe(2);
+    expect(backfillPosts().length).toBe(1);
+    expect(statsGets()[1].url).toContain('range=0');
     expect(ranges()[4].classList.contains('selected')).toBe(true);
     expect(ranges()[4].getAttribute('aria-pressed')).toBe('true');
     expect(ranges()[1].classList.contains('selected')).toBe(false);
@@ -390,7 +423,7 @@ describe('AI军师面板的开合与刷新', () => {
     expect(nodes.get('stats-status').hidden).toBe(true);
     await panel.open();
     await settled();
-    expect(requests.length).toBe(2);
+    expect(statsGets().length).toBe(2);
     expect(sections().length).toBe(6);
   });
 
@@ -409,14 +442,16 @@ describe('AI军师面板的开合与刷新', () => {
     const panel = mount(reply(), { player: () => player });
     await panel.open();
     await settled();
-    expect(requests.length).toBe(1);
+    expect(statsGets().length).toBe(1);
+    // 换的是另一个人：他的旧行还轮不到上一个人的时间戳来挡。
     player = { id: 8 };
     panel.reload();
     await settled();
-    expect(requests.length).toBe(2);
+    expect(statsGets().length).toBe(2);
+    expect(backfillPosts().map((item) => item.url)).toHaveLength(2);
     nodes.get('stats-close').emit('click');
     panel.reload();
     await settled();
-    expect(requests.length).toBe(2);
+    expect(statsGets().length).toBe(2);
   });
 });

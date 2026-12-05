@@ -12,6 +12,7 @@
  */
 
 import { makeAccountApi, verifyNews } from '../net/auth.js';
+import { ensureBackfilled } from '../net/backfill.js';
 import { setLibraryPlayer, syncFromServer } from '../game/library.js';
 import { setGamePlayer } from '../game/persistence.js';
 import { setTacticsPlayer } from '../game/tacticsStore.js';
@@ -230,11 +231,14 @@ export function mountAccount({ showToast, onSignOut = () => {}, onIdentity = () 
   }
 
   function syncLibrary() {
-    if (player) {
-      void syncFromServer().then(() => {
-        if (player) onLibrarySync();
-      });
-    }
+    if (!player) return;
+    const signedInAs = player.id;
+    void syncFromServer().then(async () => {
+      // 旧存档缺分析列，面板会摆出一副假空态，所以补数赶在刷新之前。
+      // 它自己按账号一天一轮，并且失败不出声，所以这里 await 它不影响登录那一下。
+      await ensureBackfilled({ playerId: signedInAs });
+      if (player) onLibrarySync();
+    });
   }
 
   /**
