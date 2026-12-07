@@ -7,14 +7,17 @@ const html = read('../index.html');
 const css = read('../src/style.css');
 const main = read('../src/main.js');
 const htaccess = read('../public/.htaccess');
+const manifest = read('../public/site.webmanifest');
 
 describe('首页体验契约', () => {
   it('页面标题、分享标题和品牌标题统一', () => {
-    expect(html).toMatch(/<title>国际象棋免费自学平台<\/title>/);
-    expect(html).toMatch(/<meta property="og:title" content="国际象棋免费自学平台"/);
-    expect(html).toMatch(/<meta name="twitter:title" content="国际象棋免费自学平台"/);
-    expect(html).toContain('"name": "国际象棋免费自学平台"');
-    expect(html).toContain('<h1 class="brand-name">国际象棋免费自学平台</h1>');
+    expect(html).toMatch(/<title>免费国际象棋<\/title>/);
+    expect(html).toMatch(/<meta property="og:title" content="免费国际象棋"/);
+    expect(html).toMatch(/<meta name="twitter:title" content="免费国际象棋"/);
+    expect(html).toContain('"name": "免费国际象棋"');
+    expect(html).toContain('<h1 class="brand-name">免费国际象棋</h1>');
+    expect(manifest).toContain('"name": "免费国际象棋"');
+    expect(manifest).toContain('"short_name": "免费国际象棋"');
   });
 
   it('CSP 允许按 LF 归一后的主题内联脚本', () => {
@@ -27,12 +30,12 @@ describe('首页体验契约', () => {
     }
   });
 
-  it('品牌标题下显示站点域名小字', () => {
-    expect(html).toContain('<div class="brand-copy">');
-    expect(html).toContain('<span class="brand-domain">ichessgeek.com</span>');
-    const domain = css.match(/^\.brand-domain \{[\s\S]*?^\}/m)?.[0];
-    expect(domain).toContain('font-size: 11px');
-    expect(domain).toContain('color: var(--muted)');
+  it('品牌用整张 logo 图取代马头图标和域名小字', () => {
+    expect(html).toContain('<span class="brand-mark"><img src="icon-128.png"');
+    expect(html).not.toContain('brand-domain');
+    expect(html).not.toContain('ichessgeek.com</span>');
+    const mark = css.match(/^\.brand-mark img \{[\s\S]*?^\}/m)?.[0];
+    expect(mark).toContain('border-radius');
   });
 
   it('平台亮点默认选中，教练课件默认隐藏且具备完整 ARIA 状态', () => {
