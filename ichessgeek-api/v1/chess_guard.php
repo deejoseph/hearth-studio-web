@@ -11,6 +11,8 @@
 // 教练偏好、资格与申诉的规则层
 require_once __DIR__ . '/chess_coach_core.php';
 require_once __DIR__ . '/chess_coach_complaint_core.php';
+// 战术资料库的规则层（错误文案里要用它的条数上限）
+require_once __DIR__ . '/chess_tactics_core.php';
 
 const CHESS_FAIL_WINDOW = 900;      // 15 分钟
 const CHESS_FAIL_LIMIT = 5;         // 同一 IP 的登录失败次数
@@ -123,6 +125,11 @@ const CHESS_ERRORS = [
     'bad_courseware' => ['这份题单分享请求不对，请重新打开链接', 400],
     'no_such_courseware' => ['没有这份分享题单，可能已被撤销或更换链接', 404],
     'stale_progress' => ['学习进度刚有更新，请同步后再试', 409],
+
+    // 战术资料库（AI 军师里的第二块）。和棋谱库分开：这里是对目标的练习，
+    // 不是打过的对局，绝不进战绩。
+    'too_many_tactics' => ['战术资料库最多 ' . CHESS_TACTICS_MAX_ITEMS . ' 条，先删掉一些再存', 400],
+    'no_such_tactic' => ['没找到这条战术资料', 404],
 
     // 教练偏好（P3）。界面按 code + field 出句子，中文只当兜底。
     'bad_pref' => ['这些选项里有一项不对，请再检查一遍', 400],
@@ -346,6 +353,29 @@ function chess_schema($conn) {
     $conn->query("CREATE TABLE IF NOT EXISTS chess_library_state (
         player_id INT NOT NULL PRIMARY KEY,
         clear_revision BIGINT NOT NULL DEFAULT 0,
+        FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // 战术资料库：从棋盘上存下来的「想练成的样子」。它刻意不叫 library，
+    // 也不带 accuracy/blunders 这些列 —— 目标不是成绩，统计端点看不到它。
+    $conn->query("CREATE TABLE IF NOT EXISTS chess_tactics (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        player_id INT NOT NULL,
+        item_id VARCHAR(40) NOT NULL COMMENT '客户端生成的条目 id',
+        title VARCHAR(80) NOT NULL,
+        note VARCHAR(1000) NULL COMMENT '为什么想练这个（选填）',
+        kind ENUM('game', 'position') NOT NULL COMMENT 'game=有主线，position=只有一个局面',
+        start_fen VARCHAR(100) NULL COMMENT '非标准起始局面，标准开局为 NULL',
+        sans JSON NOT NULL COMMENT '主线走法，只有局面的条目是空数组',
+        variations JSON NOT NULL COMMENT '分析时试过的支线',
+        opening_eco CHAR(3) NULL,
+        opening_name VARCHAR(120) NULL,
+        ply_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+        branch_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+        added_at BIGINT NOT NULL COMMENT '存进来的时间戳（毫秒）',
+        updated_at BIGINT NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_player_tactic (player_id, item_id),
+        INDEX idx_player_added (player_id, added_at DESC),
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $conn->query("CREATE TABLE IF NOT EXISTS chess_progress (

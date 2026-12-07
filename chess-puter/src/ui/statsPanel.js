@@ -287,7 +287,7 @@ export function statsViewModel(payload) {
   return blocks;
 }
 
-export function mountStatsPanel({ player, openAccount, fetchImpl }) {
+export function mountStatsPanel({ player, openAccount, fetchImpl, onOpen }) {
   const el = {
     entry: $('stats-entry'),
     dialog: $('stats-dialog'),
@@ -369,6 +369,9 @@ export function mountStatsPanel({ player, openAccount, fetchImpl }) {
       return;
     }
     el.dialog.showModal();
+    // 面板里不止统计：还有一块不归这里管的战术资料库（v1/chess_tactics_list.php），
+    // 每次开面板让它自己去取列表。
+    onOpen?.();
     await load();
   }
 

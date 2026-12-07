@@ -136,6 +136,25 @@ function renderPattern(source) {
   match = source.match(/^电脑\s*(\d+)\s*·\s*讲解\s*(\d+)\s*·\s*在线\s*(\d+)$/);
   if (match) return `Computer ${match[1]} · Two Players ${match[2]} · Online ${match[3]}`;
 
+  // 战术资料库的两行说明（见 ui/tacticsLibrary.js）：存盘摘要与列表行。
+  // 开局名可能在开头（列表行，后面还跟着时间）也可能在结尾（存盘摘要），
+  // 中间是「主线 N 手 [· 支线 M 条]」或一整块没有主线的局面。
+  match = source.match(/^(?:(.+?)\s*·\s*)?(主线\s*(\d+)\s*手(?:\s*·\s*支线\s*(\d+)\s*条)?|一个局面，没有主线走法|单个局面)(?:\s*·\s*(.+))?$/);
+  if (match) {
+    let core;
+    if (match[2] === '一个局面，没有主线走法') {
+      core = 'A single position with no main-line moves';
+    } else if (match[2] === '单个局面') {
+      core = 'Single position';
+    } else {
+      core = `Main line ${countLabel(match[3], 'move')}`;
+      if (match[4]) core += ` · ${countLabel(match[4], 'variation')}`;
+    }
+    const head = match[1] ? `${translateText(match[1])} · ` : '';
+    const tail = match[5] ? ` · ${translateText(match[5])}` : '';
+    return head + core + tail;
+  }
+
   match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*节$/);
   if (match) return `Lesson ${match[1]} / ${match[2]}`;
 

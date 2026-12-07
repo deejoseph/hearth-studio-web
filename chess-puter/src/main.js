@@ -49,6 +49,7 @@ import {
   FlipVertical2,
   Volume2,
   VolumeX,
+  BookmarkPlus,
 } from 'lucide';
 
 import { Chess, colorOf, START_FEN } from './engine/chess.js';
@@ -107,6 +108,7 @@ import { mountClassAttendance } from './ui/classAttendance.js';
 import { mountLearnPanel } from './ui/learnPanel.js';
 import { mountCommunityPresence } from './ui/communityPresence.js';
 import { mountStatsPanel } from './ui/statsPanel.js';
+import { mountTacticsLibrary } from './ui/tacticsLibrary.js';
 import { normalizeBoardStyle, normalizePieceStyle, setPieceStyle } from './game/appearance.js';
 import { moveSoundKind, playMoveSound, setMoveSoundEnabled, unlockMoveAudio } from './game/moveAudio.js';
 import { identifyOpening } from './game/opening.js';
@@ -179,6 +181,7 @@ createIcons({
     FlipVertical2,
     Volume2,
     VolumeX,
+    BookmarkPlus,
   },
 });
 
@@ -241,6 +244,7 @@ const els = {
   pgnNote: $('pgn-note'),
   pgnBody: $('pgn-body'),
   tacticsBtn: $('tactics-btn'),
+  tacticSaveBtn: $('tactic-save-btn'),
   tacticsDialog: $('tactics-dialog'),
   tacticsDialogTitle: $('tactics-dialog-title'),
   tacticsDialogStep: $('tactics-dialog-step'),
@@ -716,6 +720,86 @@ function openArchive(entry, action = 'open') {
   } else if (action === 'analyze') {
     setAnalysis(true);
   }
+  return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* 战术资料库                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 棋盘上现在这一份，能不能收进战术资料库。
+ *
+ * 存的是「整局 + 分析支线」：主线、起始局面（不是标准开局时）、试过的支线
+ * 全带上，存进去再打开能原位复活。题库里的题面不算 —— 那是题库自己的东西；
+ * 空棋盘也不算（没走法、也不是自定义局面，没什么可存）。
+ */
+function tacticDraftFromBoard() {
+  if (tacticsMode) return null;
+  const sans = game.history().map((move) => move.san);
+  const customOrigin = fenCore(gameOrigin) !== fenCore(START_FEN);
+  if (sans.length === 0 && !customOrigin) return null;
+  return {
+    id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+    kind: sans.length ? 'game' : 'position',
+    startFen: customOrigin ? gameOrigin : null,
+    sans,
+    variations: getBranches(),
+    opening: identifyOpening(gameOrigin, game.history()),
+    addedAt: Date.now(),
+  };
+}
+
+/**
+ * 打开一条战术资料回到棋盘：和考古谱存档（openArchive）走同一条复原路，
+ * 但不算一盘棋 —— 不写棋谱库、不摆终局横幅，就是一局可以随便试走的打谱。
+ */
+function openTactic(item) {
+  if (tacticsMode || reviewAnalyzing) {
+    showToast('先关闭题库或等复盘算完，再打开战术资料。');
+    return false;
+  }
+  if (['creating', 'hosting', 'joining', 'playing'].includes(onlineUiState)
+    || ['creating', 'joining', 'teaching', 'spectating'].includes(classUiState)) {
+    showToast('先离开在线对弈或课堂，再打开战术资料。');
+    return false;
+  }
+
+  let draft;
+  try {
+    draft = new Chess(item.startFen || START_FEN);
+    for (const san of item.sans) {
+      if (!draft.move(san)) throw new Error('invalid move');
+    }
+  } catch {
+    showToast('这条战术资料无法按记录的起始局面重放。');
+    return false;
+  }
+
+  saveNow();
+  hasSave = false;
+  teardownForModeChange();
+  mode = 'local';
+  saveSettings();
+  loadBoard(item.startFen || START_FEN);
+  for (const san of item.sans) game.move(san);
+  restoreBranches(item.variations);
+  myColor = 'w';
+  viewColor = 'w';
+  clock = new Clock(null);
+  clockStack = [];
+  resetTracking();
+  // 这一盘只是打谱：即便试走到杀法，也不算「下完了一盘」——
+  // 不写棋谱库、不进统计。方向归战术资料库，战绩归真打过的对局。
+  startTracked = true;
+  endTracked = true;
+  finishPromotion(null);
+  clearSelection();
+  boardView.setOrientation('w');
+  announcedPlies = game.history().length;
+  closeDialogs();
+  renderAll();
+  showToast('已打开战术资料，可以回看和试走支线。');
   return true;
 }
 
@@ -2757,6 +2841,10 @@ function renderReviewBar(plies) {
   els.reviewLastBtn.disabled = atEnd;
   els.pgnCopyBtn.disabled = total === 0;
   els.pgnDownloadBtn.disabled = total === 0;
+  // 存战术不看有没有主线：自定义局面（导入的残局）也有可存的东西。判据跟
+  // tacticDraftFromBoard 保持一致 —— 它说不存的东西，按钮就不该亮。
+  els.tacticSaveBtn.disabled = tacticsMode
+    || (total === 0 && fenCore(gameOrigin) === fenCore(START_FEN));
   // An engine is a coach, and a coach has no business at the board while
   // somebody is waiting for their turn in an online game. paint() turns analysis
   // off before anything is drawn; all this does is keep the button honest about
@@ -5516,7 +5604,7 @@ const libraryPanel = mountLibrary({
  * it is the room: signing out stops watching it, since the referee will not
  * take another move from a seat that is no longer signed in.
  */
-/** 见 ui/coachPref.js、ui/coachApp.js、ui/coachProfile.js、ui/coachDirectory.js、ui/statsPanel.js。
+/** 见 ui/coachPref.js、ui/coachApp.js、ui/coachProfile.js、ui/coachDirectory.js、ui/statsPanel.js、ui/tacticsLibrary.js。
  * 用 let 而不是 const：下面 mountAccount 会同步 paint 一次，那一次的 onIdentity
  * 就要读这几个变量，声明在它后面会撞暂时性死区。 */
 let coachPref = null;
@@ -5527,6 +5615,7 @@ let coachLightbox = null;
 let coachEnrollment = null;
 let coachComplaint = null;
 let statsPanel = null;
+let tacticsLibrary = null;
 let identityReady = false;
 let boardPlayerId = null;
 
@@ -5574,6 +5663,8 @@ account = mountAccount({
     coachProfile?.refresh();
     // 面板开着的时候换了身份，那些数字就属于下一个人了，立刻重问一次。
     statsPanel?.reload();
+    // 战术资料库也一样：换人之后那一块要么清空、要么换成本人的。
+    tacticsLibrary?.sync();
   },
 });
 
@@ -5616,6 +5707,24 @@ coachPref = mountCoachPref({
 statsPanel = mountStatsPanel({
   player: () => account.player(),
   openAccount: (which) => account.open(which),
+  // 战术资料库那一块挂在面板里、但不在 statsPanel 管的容器内，面板一开
+  // 由这里把它刷一遍（见 ui/tacticsLibrary.js 的 sync）。
+  onOpen: () => tacticsLibrary?.sync(),
+});
+
+/**
+ * 战术资料库（见 ui/tacticsLibrary.js、v1/chess_tactics_*.php）：
+ * 复盘工具行上的【存战术】+ AI军师里那一块列表。存的是想练成的方向，
+ * 与棋谱库（真实对局）各记各的账，也不进战绩统计。
+ */
+tacticsLibrary = mountTacticsLibrary({
+  showToast,
+  askConfirm,
+  // 快照对"不能存"的情况（题库里、空棋盘）返回 null，按钮再挡一道。
+  snapshot: tacticDraftFromBoard,
+  canSave: requirePlayAccess,
+  onOpen: openTactic,
+  player: () => account.player(),
 });
 
 /** 预约与投诉都先在前端确认邮箱验证；服务端仍从会话重新判定身份。 */

@@ -79,6 +79,8 @@ $statuses = [
     'bad_restore_reason' => 400,
     'no_such_standing' => 404,
     'not_revoked' => 409,
+    'too_many_tactics' => 400,
+    'no_such_tactic' => 404,
 ];
 foreach ($statuses as $code => $status) {
     $row = CHESS_ERRORS[$code] ?? null;
@@ -112,7 +114,8 @@ $endpointFiles = array_merge(
     [__DIR__ . '/../v1/chess_guard.php'],
     glob(__DIR__ . '/../v1/chess_class_*.php'),
     glob(__DIR__ . '/../v1/chess_coach_*.php'),
-    glob(__DIR__ . '/../v1/chess_courseware_*.php')
+    glob(__DIR__ . '/../v1/chess_courseware_*.php'),
+    glob(__DIR__ . '/../v1/chess_tactics_*.php')
 );
 foreach ($endpointFiles as $file) {
     $source = (string) file_get_contents($file);

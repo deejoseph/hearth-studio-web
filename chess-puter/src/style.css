@@ -4620,6 +4620,138 @@ html[lang="en"] .coach-photo-cell.broken::after {
 }
 
 /* ------------------------------------------------------------------ */
+/* 战术资料库                                                          */
+/* ------------------------------------------------------------------ */
+
+/* AI军师里那一块：和上面的统计隔一条线 —— 上面的数字是成绩，这里是目标。 */
+.tactics-lib {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.tactics-lib-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.tactics-lib-note {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.tactics-lib-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tactics-lib-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.tactics-lib-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tactics-lib-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.tactics-lib-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.tactics-lib-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.tactics-lib-note-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tactics-lib-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.tactics-lib-empty {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 存盘对话框 */
+.tactic-save-dialog {
+  max-width: 460px;
+}
+
+.tactic-save-summary {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  font-size: 13px;
+  color: var(--accent-strong);
+}
+
+.tactic-save-field {
+  margin-top: 12px;
+}
+
+.tactic-save-dialog input,
+.tactic-save-dialog textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.tactic-save-dialog textarea {
+  resize: vertical;
+}
+
+.tactic-save-dialog input:focus,
+.tactic-save-dialog textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ */
 /* Toast                                                               */
 /* ------------------------------------------------------------------ */
 

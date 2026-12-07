@@ -44,6 +44,10 @@ const PROBLEM_TEXT = {
   no_such_courseware: '没有这份分享题单，可能已被撤销或更换链接。',
   stale_progress: '学习进度刚有更新，请同步后再试。',
 
+  // 战术资料库。上限不写进句子：条数是服务端的常量，界面只说满了。
+  too_many_tactics: '战术资料库满了，先删掉一些再存。',
+  no_such_tactic: '没找到这条战术资料，可能已经在别处删掉了。',
+
   // Rooms. The referee's codes, worded for the player looking at the board.
   verify_required:
     '先把邮箱确认了 —— 我们发你的那封邮件里的链接，点一下就能和人下棋。',

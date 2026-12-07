@@ -224,6 +224,11 @@
                 <button class="btn btn-ghost tactics-toggle" id="tactics-btn" type="button" aria-pressed="false">
                   <i data-lucide="target"></i>题库
                 </button>
+                <!-- 存进战术资料库（AI军师里那本账）：存的是想练成的方向，不是战绩。
+                     没走法、也不是自定义局面时由 renderReviewBar 把按钮置灰。 -->
+                <button class="btn btn-ghost" id="tactic-save-btn" type="button" title="把这一局和试过的支线存进战术资料库（AI军师）" disabled>
+                  <i data-lucide="bookmark-plus"></i>存战术
+                </button>
               </div>
             </div>
             <p class="moves-opening hidden" id="moves-opening">
@@ -672,6 +677,27 @@
       </div>
     </dialog>
 
+    <!-- 存进战术资料库：和导入棋谱是两回事 —— 那边进的是真打过的对局，这边
+         收的是想练成的方向，不进战绩、也不算准确率。 -->
+    <dialog class="dialog tactic-save-dialog" id="tactic-save-dialog" aria-labelledby="tactic-save-title">
+      <h2 class="dialog-title" id="tactic-save-title">存进战术资料库</h2>
+      <p class="dialog-sub">这里收的是目标方向 —— 想发展成什么样的攻防体系。它不进战绩，也不算准确率。</p>
+      <p class="tactic-save-summary" id="tactic-save-summary"></p>
+      <label class="field tactic-save-field">
+        <span class="field-label">名字</span>
+        <input id="tactic-save-name" maxlength="80" autocomplete="off" />
+      </label>
+      <label class="field tactic-save-field">
+        <span class="field-label">想练什么（选填）</span>
+        <textarea id="tactic-save-note" rows="3" maxlength="1000"></textarea>
+      </label>
+      <p class="import-error hidden" id="tactic-save-error" role="alert"></p>
+      <div class="dialog-buttons">
+        <button class="btn btn-primary" id="tactic-save-confirm" type="button">保存</button>
+        <button class="btn btn-ghost" id="tactic-save-cancel" type="button">取消</button>
+      </div>
+    </dialog>
+
     <dialog class="dialog account-dialog" id="account-dialog" aria-labelledby="account-title">
       <h2 class="dialog-title" id="account-title">登录</h2>
 
@@ -743,6 +769,15 @@
       <div class="stats-ranges" id="stats-ranges" role="group" aria-label="时间范围"></div>
       <p class="stats-status" id="stats-status" role="status" hidden></p>
       <div class="stats-blocks" id="stats-blocks"></div>
+      <!-- 战术资料库：AI军师的另一本账。上面是打出来的成绩，这里是想练成的方向 ——
+           分开摆，谁也不改谁的数字。条目由 ui/tacticsLibrary.js 填。 -->
+      <section class="tactics-lib hidden" id="tactics-lib" aria-labelledby="tactics-lib-title">
+        <h3 class="tactics-lib-title" id="tactics-lib-title">战术资料库</h3>
+        <p class="tactics-lib-note">想练成的方向 —— 从任何局面存下来的主线与支线。它不进上面的战绩和准确率；在棋盘上复盘时点「存战术」就会到这里。</p>
+        <p class="tactics-lib-status" id="tactics-lib-status" role="status" hidden></p>
+        <ul class="tactics-lib-list hidden" id="tactics-lib-list"></ul>
+        <p class="tactics-lib-empty hidden" id="tactics-lib-empty">还没有收进战术资料库的局面。</p>
+      </section>
       <button class="btn btn-primary stats-signin" id="stats-signin" type="button" hidden>去登录</button>
     </dialog>
 
