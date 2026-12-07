@@ -7,7 +7,7 @@ const html = read('../index.html');
 const css = read('../src/style.css');
 const main = read('../src/main.js');
 const htaccess = read('../public/.htaccess');
-const manifest = read('../public/site.webmanifest');
+const manifest = read('../public/site-v2.webmanifest');
 
 describe('首页体验契约', () => {
   it('页面标题、分享标题和品牌标题统一', () => {
