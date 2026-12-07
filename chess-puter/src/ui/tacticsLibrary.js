@@ -253,7 +253,13 @@ export function mountTacticsLibrary({
     };
     saving = true;
     el.confirm.disabled = true;
-    const reply = await saveTactic(payload, { fetchImpl });
+    let reply = await saveTactic(payload, { fetchImpl });
+    if (reply?.code === 'timeout') {
+      // 到点把请求掐了，可服务端常常已经写进去：按同一个 id 回去问一句，
+      // 查得到就算存成功 —— 否则对话框留着，人会对着一条已经存好的资料重存一遍。
+      const written = await getTactic(payload.id, { fetchImpl });
+      if (written?.ok) reply = written;
+    }
     saving = false;
     el.confirm.disabled = false;
     if (!reply?.ok) {

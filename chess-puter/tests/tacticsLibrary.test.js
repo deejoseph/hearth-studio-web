@@ -137,6 +137,30 @@ describe('战术资料库的接线', () => {
     expect(JSON.parse(requests[0].init.body)).toEqual({ id: 'x' });
     expect(JSON.parse(requests[3].init.body)).toEqual({ id: 't9' });
   });
+
+  it('保存等得比读接口久：读 20 秒到点，保存要到 45 秒', async () => {
+    vi.useFakeTimers();
+    try {
+      const hang = (url, init) => new Promise((_, reject) => {
+        init.signal.addEventListener('abort', () => {
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        });
+      });
+      const read = getTactic('t1', { fetchImpl: hang });
+      await vi.advanceTimersByTimeAsync(20000);
+      expect((await read).code).toBe('timeout');
+
+      const save = saveTactic({ id: 'x' }, { fetchImpl: hang });
+      let settledReply = null;
+      save.then((reply) => { settledReply = reply; });
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(settledReply).toBe(null);
+      await vi.advanceTimersByTimeAsync(25000);
+      expect((await save).code).toBe('timeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 /** 只给 tacticsLibrary.js 用到的那些成员。 */
@@ -231,7 +255,10 @@ function mount(options = {}) {
   const fetchImpl = async (url, init) => {
     requests.push({ url, init });
     if (url.includes('chess_tactics_list.php')) return answer(replies.list);
-    if (url.includes('chess_tactics_save.php')) return answer(replies.save);
+    if (url.includes('chess_tactics_save.php')) {
+      if (options.saveTimesOut) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      return answer(replies.save);
+    }
     if (url.includes('chess_tactics_get.php')) return answer(replies.get);
     if (url.includes('chess_tactics_delete.php')) return answer(replies.delete);
     return answer({ ok: true });
@@ -409,6 +436,32 @@ describe('存进战术资料库', () => {
     expect(nodes.get('tactic-save-error').hidden).toBe(false);
     expect(dialog().open).toBe(true);
     expect(nodes.get('tactic-save-confirm').disabled).toBe(false);
+  });
+
+  it('保存到点没回话：按同一个 id 回去问一句，查到了就算存成功', async () => {
+    mount({ saveTimesOut: true });
+    nodes.get('tactic-save-btn').emit('click');
+    nodes.get('tactic-save-name').value = '练反西西里';
+    nodes.get('tactic-save-confirm').emit('click');
+    await settled();
+    const gets = requests.filter((item) => item.url.includes('chess_tactics_get.php'));
+    expect(gets.length).toBe(1);
+    expect(gets[0].url).toContain('id=tabc123');
+    expect(nodes.get('tactic-save-error').hidden).toBe(true);
+    expect(dialog().open).toBe(false);
+    expect(toasts).toEqual(['已存进战术资料库。']);
+  });
+
+  it('保存到点没回话、回去问也没查到：对话框留着，说超时那句', async () => {
+    mount({ saveTimesOut: true, getReply: { ok: false, code: 'no_such_tactic' } });
+    nodes.get('tactic-save-btn').emit('click');
+    nodes.get('tactic-save-name').value = '练反西西里';
+    nodes.get('tactic-save-confirm').emit('click');
+    await settled();
+    expect(nodes.get('tactic-save-error').textContent).toBe(problemText({ code: 'timeout' }));
+    expect(dialog().open).toBe(true);
+    expect(nodes.get('tactic-save-confirm').disabled).toBe(false);
+    expect(toasts).toEqual([]);
   });
 
   it('账号门禁拦下时不弹框、不先要快照；棋盘上没东西可存只提示一句', () => {
