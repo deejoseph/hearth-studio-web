@@ -65,11 +65,12 @@ function text(node) {
   return node.text ?? node._text ?? '';
 }
 
-function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => false, onCoachBlocked = () => {} } = {}) {
+function mount({ stored = null, fold = null, onPractice = () => {}, canAccessCoach = () => false, onCoachBlocked = () => {} } = {}) {
   const ids = [
     'learn-tab', 'promo-tab', 'coach-course-tab', 'learn-panel', 'platform-promo-panel', 'coach-course-panel',
     'learn-card', 'learn-dialog', 'learn-dialog-step', 'learn-dialog-title',
     'learn-dialog-body', 'learn-prev-btn', 'learn-next-btn', 'learn-close-btn',
+    'learn-panes', 'learn-fold-btn',
   ];
   const elements = Object.fromEntries(ids.map((id) => [id, fakeNode()]));
   const topics = LEARN_TOPICS.map((topic) => {
@@ -85,6 +86,7 @@ function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => fa
   });
   const data = new Map();
   if (stored !== null) data.set('chess-tactics-store:guest', JSON.stringify(stored));
+  if (fold !== null) data.set('chess-learn-folded', fold ? '1' : '0');
   vi.stubGlobal('localStorage', {
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, String(value)),
@@ -93,7 +95,7 @@ function mount({ stored = null, onPractice = () => {}, canAccessCoach = () => fa
   setTacticsPlayer(null);
   const body = elements['learn-dialog-body'];
   return {
-    panel: mountLearnPanel({ onPractice, canAccessCoach, onCoachBlocked }), topics, body, elements,
+    panel: mountLearnPanel({ onPractice, canAccessCoach, onCoachBlocked }), topics, body, elements, storage: data,
   };
 }
 
@@ -179,6 +181,48 @@ describe('教程与平台标签', () => {
     learn.emit('keydown', { key: 'ArrowRight', preventDefault() {} });
     expect(promo.focused).toBe(true);
     expect(elements['platform-promo-panel'].hidden).toBe(false);
+  });
+});
+
+describe('学习卡片折叠', () => {
+  it('默认展开，点折叠键收成一行并记住；重新挂载沿用折叠状态', () => {
+    const { elements, storage } = mount();
+    const foldBtn = elements['learn-fold-btn'];
+    const panes = elements['learn-panes'];
+    expect(panes.classList.contains('is-folded')).toBe(false);
+    expect(foldBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(foldBtn.title).toBe('折叠学习卡片');
+
+    foldBtn.emit('click');
+    expect(panes.classList.contains('is-folded')).toBe(true);
+    expect(foldBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(foldBtn.title).toBe('展开学习卡片');
+    expect(storage.get('chess-learn-folded')).toBe('1');
+
+    const remounted = mount({ fold: true });
+    expect(remounted.elements['learn-panes'].classList.contains('is-folded')).toBe(true);
+    expect(remounted.elements['learn-fold-btn'].getAttribute('aria-expanded')).toBe('false');
+    remounted.elements['learn-fold-btn'].emit('click');
+    expect(remounted.elements['learn-panes'].classList.contains('is-folded')).toBe(false);
+    expect(remounted.storage.get('chess-learn-folded')).toBe('0');
+  });
+
+  it('折叠时点页签先展开再切换', () => {
+    const { elements, storage } = mount({ fold: true });
+    expect(elements['learn-panes'].classList.contains('is-folded')).toBe(true);
+
+    elements['learn-tab'].emit('click');
+    expect(elements['learn-panes'].classList.contains('is-folded')).toBe(false);
+    expect(elements['learn-panel'].hidden).toBe(false);
+    expect(storage.get('chess-learn-folded')).toBe('0');
+  });
+
+  it('折叠不绕过教练页签的门禁', () => {
+    let blocked = 0;
+    const { elements } = mount({ fold: true, onCoachBlocked: () => { blocked += 1; } });
+    elements['coach-course-tab'].emit('click');
+    expect(blocked).toBe(1);
+    expect(elements['learn-panes'].classList.contains('is-folded')).toBe(true);
   });
 });
 

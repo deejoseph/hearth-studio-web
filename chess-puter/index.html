@@ -126,14 +126,20 @@
       <main class="layout">
         <aside class="sidebar sidebar-left">
           <!-- 教程和平台介绍共用一张卡，走法区始终保留自己的高度。 -->
-          <div class="card learn-panes">
-            <div class="learn-tabs" role="tablist" aria-label="学习与平台">
-              <button type="button" class="learn-tab" id="learn-tab" role="tab"
-                      aria-selected="false" aria-controls="learn-panel" tabindex="-1">自学教程</button>
-              <button type="button" class="learn-tab is-active" id="promo-tab" role="tab"
-                      aria-selected="true" aria-controls="platform-promo-panel" tabindex="0">平台亮点</button>
-              <button type="button" class="learn-tab" id="coach-course-tab" role="tab"
-                      aria-selected="false" aria-controls="coach-course-panel" tabindex="-1" hidden>教练课件</button>
+          <div class="card learn-panes" id="learn-panes">
+            <div class="learn-tabs">
+              <div class="learn-tablist" role="tablist" aria-label="学习与平台">
+                <button type="button" class="learn-tab" id="learn-tab" role="tab"
+                        aria-selected="false" aria-controls="learn-panel" tabindex="-1">自学教程</button>
+                <button type="button" class="learn-tab is-active" id="promo-tab" role="tab"
+                        aria-selected="true" aria-controls="platform-promo-panel" tabindex="0">平台亮点</button>
+                <button type="button" class="learn-tab" id="coach-course-tab" role="tab"
+                        aria-selected="false" aria-controls="coach-course-panel" tabindex="-1" hidden>教练课件</button>
+              </div>
+              <button type="button" class="learn-fold-btn" id="learn-fold-btn" aria-expanded="true"
+                      title="折叠学习卡片" aria-label="折叠学习卡片">
+                <i data-lucide="chevron-down"></i>
+              </button>
             </div>
             <div class="learn-tab-panel" id="learn-panel" role="tabpanel" aria-labelledby="learn-tab" hidden>
               <section class="learn-card" id="learn-card" aria-label="国象自学教程">

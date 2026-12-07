@@ -386,9 +386,63 @@ svg.lucide {
 
 .learn-tabs {
   display: flex;
+  align-items: center;
   gap: 4px;
   padding: 6px;
   border-bottom: 1px solid #e3bb57;
+}
+
+.learn-tablist {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* 常驻的折叠键：把整张学习卡收成这一行，走法区就能拿到整列高度。
+   折叠状态记在这台设备上（learnPanel.js），不自动折叠 —— 由用户自己决定。 */
+.learn-fold-btn {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.learn-fold-btn:hover {
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+.learn-fold-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.learn-fold-btn svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s ease;
+  /* 展开时箭头朝上（点它＝收起来），折叠时朝下（点它＝展开）。 */
+  transform: rotate(180deg);
+}
+
+.learn-panes.is-folded .learn-tabs {
+  border-bottom: 0;
+}
+
+.learn-panes.is-folded .learn-tab-panel {
+  display: none;
+}
+
+.learn-panes.is-folded .learn-fold-btn svg {
+  transform: none;
 }
 
 .learn-tab {
@@ -2576,8 +2630,13 @@ button.pgn-adopt:focus-visible {
 
 /* The review toolbar sits above the move list, so the three modes stay
    reachable at any game length instead of sinking below a long list. Two rows:
-   the rewind buttons and their note, then the mode buttons across the card. */
+   the rewind buttons and their note, then the mode buttons across the card.
+   Sticky as insurance: when the analysis panel makes the card taller than its
+   box, the nav must not scroll away with it. */
 .review-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: grid;
   flex: none;
   grid-template-columns: auto minmax(0, 1fr);
@@ -2586,6 +2645,7 @@ button.pgn-adopt:focus-visible {
   margin-bottom: 10px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 
 .review-nav {

@@ -12,11 +12,28 @@ import { COORDINATE_QUIZ_ID, mountCoordinateQuiz } from './coordinateQuiz.js';
 import { PIECE_RANGE_QUIZ_ID, mountPieceRangeQuiz } from './pieceRangeQuiz.js';
 
 const $ = (id) => document.getElementById(id);
+const FOLD_KEY = 'chess-learn-folded';
 const QUIZ_MOUNTS = {
   [SETUP_QUIZ_ID]: mountSetupQuiz,
   [COORDINATE_QUIZ_ID]: mountCoordinateQuiz,
   [PIECE_RANGE_QUIZ_ID]: mountPieceRangeQuiz,
 };
+
+function loadFold() {
+  try {
+    return localStorage.getItem(FOLD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveFold(folded) {
+  try {
+    localStorage.setItem(FOLD_KEY, folded ? '1' : '0');
+  } catch {
+    // 存储不可用时折叠只在本次页面里生效
+  }
+}
 
 function progressLabel(progress) {
   if (progress.complete) return '已完成';
@@ -61,8 +78,26 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
 
   const tabs = [$('learn-tab'), $('promo-tab'), $('coach-course-tab')];
   const panels = [$('learn-panel'), $('platform-promo-panel'), $('coach-course-panel')];
+  const panes = $('learn-panes');
+  const foldButton = $('learn-fold-btn');
   let activeTab = tabs[1];
   let coachAllowed = false;
+  let folded = loadFold();
+
+  // 折叠只收起正文，标签行本身常驻 —— 自学入口一直都在，用户看过就可以把它收小，
+  // 把整列高度让给走法区（宽屏教学时要同时看到棋盘和完整棋谱）。
+  function paintFold() {
+    panes.classList.toggle('is-folded', folded);
+    foldButton.setAttribute('aria-expanded', String(!folded));
+    foldButton.title = folded ? '展开学习卡片' : '折叠学习卡片';
+    foldButton.setAttribute('aria-label', foldButton.title);
+  }
+
+  function setFold(next) {
+    folded = Boolean(next);
+    saveFold(folded);
+    paintFold();
+  }
 
   function selectTab(active) {
     if (!active || active.hidden) return false;
@@ -90,7 +125,10 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
   }
 
   for (let index = 0; index < tabs.length; index += 1) {
-    tabs[index].addEventListener('click', () => selectTab(tabs[index]));
+    tabs[index].addEventListener('click', () => {
+      // 折叠状态下点页签（包括当前页签）就是"我要看内容"，顺手展开。
+      if (selectTab(tabs[index]) && folded) setFold(false);
+    });
     tabs[index].addEventListener('keydown', (event) => {
       const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!delta) return;
@@ -99,11 +137,16 @@ export function mountLearnPanel({ onPractice, canAccessCoach = () => false, onCo
       const current = visible.indexOf(tabs[index]);
       if (current < 0) return;
       const next = visible[(current + delta + visible.length) % visible.length];
-      if (selectTab(next)) next.focus();
+      if (selectTab(next)) {
+        if (folded) setFold(false);
+        next.focus();
+      }
     });
   }
+  foldButton.addEventListener('click', () => setFold(!folded));
   selectTab(tabs[1]);
   syncCoachAccess(canAccessCoach());
+  paintFold();
 
   function paintCard() {
     const progress = getAllProgress();
