@@ -4620,6 +4620,160 @@ html[lang="en"] .coach-photo-cell.broken::after {
 }
 
 /* ------------------------------------------------------------------ */
+/* 图表基件（见 ui/charts.js）                                          */
+/* ------------------------------------------------------------------ */
+
+/* 图元在 JS 侧只拿类名，颜色全在这里按主题变量给 —— 写死一套深色，浅色主题下就是
+   一块黑底（评估曲线以前就吃过这个亏）。 */
+.chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.chart svg {
+  display: block;
+  max-width: 100%;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-line-self {
+  stroke: var(--muted);
+}
+
+.chart-line-coach {
+  stroke: var(--accent-strong);
+}
+
+.chart-dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+
+.chart-dot-self {
+  fill: var(--muted);
+}
+
+.chart-dot-coach {
+  fill: var(--accent-strong);
+}
+
+.chart-cursor {
+  stroke: var(--accent-strong);
+  stroke-width: 1;
+}
+
+.chart-bar {
+  fill: var(--accent);
+}
+
+.chart-track {
+  fill: var(--accent-tint);
+}
+
+.chart-seg {
+  fill: var(--accent);
+}
+
+.chart-seg-win,
+.chart-swatch-win {
+  fill: var(--good);
+  background: var(--good);
+}
+
+.chart-seg-draw,
+.chart-swatch-draw {
+  fill: var(--muted);
+  background: var(--muted);
+}
+
+.chart-seg-loss,
+.chart-swatch-loss {
+  fill: var(--danger);
+  background: var(--danger);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-legend-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.chart-swatch-self {
+  background: var(--muted);
+}
+
+.chart-swatch-coach {
+  background: var(--accent-strong);
+}
+
+.chart-tooltip {
+  position: absolute;
+  z-index: 10;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart-tooltip-head {
+  color: var(--muted);
+}
+
+.chart-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ */
 /* 战术资料库                                                          */
 /* ------------------------------------------------------------------ */
 
