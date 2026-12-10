@@ -14,6 +14,8 @@ const CHESS_STATS_TREND_MIN = 3;
 // 一条开局线不足 5 盘时，胜率只是「这一盘赢了」，不是倾向。
 const CHESS_STATS_OPENING_MIN = 5;
 const CHESS_STATS_OPENING_TOP = 12;
+// 时限最多列 6 种：棋盘菜单就 9 档，堆叠条上再多的色块窄屏分不清。
+const CHESS_STATS_CONTROL_TOP = 6;
 // 全部时间按月分桶，最多回看 36 个月：再早的点对现在的图没意义。
 const CHESS_STATS_MONTH_MAX = 36;
 const CHESS_STATS_TZ_LIMIT = 840; // UTC+14 ~ UTC-14，单位分钟
@@ -69,6 +71,10 @@ function chess_stats_row($raw) {
     $color = $raw['player_color'] ?? null;
     $eco = strtoupper(trim((string) ($raw['opening_eco'] ?? '')));
     $name = $raw['opening_name'] ?? null;
+    // 时间控制两列存的是毫秒（客户端把 control 的 [initial, increment] 原样写进来），
+    // 列注释里那个「秒」是旧的，别照它换算。没有初始时间就是不限时。
+    $initial = chess_stats_int($raw['control_initial'] ?? null, 0, 86400000);
+    $increment = chess_stats_int($raw['control_increment'] ?? null, 0, 3600000);
     return [
         'at' => max(0, (int) ($raw['finished_at'] ?? 0)),
         'mode' => in_array($raw['mode'] ?? null, CHESS_STATS_MODES, true) ? $raw['mode'] : null,
@@ -81,6 +87,9 @@ function chess_stats_row($raw) {
         'blunders' => chess_stats_int($raw['blunders'] ?? null, 0, 9999),
         'mistakes' => chess_stats_int($raw['mistakes'] ?? null, 0, 9999),
         'inaccuracies' => chess_stats_int($raw['inaccuracies'] ?? null, 0, 9999),
+        'control' => $initial === null || $initial === 0
+            ? null
+            : ['initial' => $initial, 'increment' => $increment ?? 0],
     ];
 }
 
@@ -154,6 +163,34 @@ function chess_stats_totals($games, $truncated) {
     ];
 }
 
+// 时间控制切片：每种时限下了几盘。盘数多的在前，一样多按时限长短排，
+// 顺序才不随取数顺序乱跳。超过 CHESS_STATS_CONTROL_TOP 种时把尾巴折成
+// others / otherGames，界面照实标成「其他」，不悄悄丢掉。
+function chess_stats_by_control($games) {
+    $groups = [];
+    foreach ($games as $game) {
+        $control = $game['control'];
+        $key = $control === null ? 'none' : $control['initial'] . '+' . $control['increment'];
+        if (!isset($groups[$key])) {
+            $groups[$key] = ['control' => $control, 'games' => 0];
+        }
+        $groups[$key]['games']++;
+    }
+    $lines = array_values($groups);
+    usort($lines, function ($a, $b) {
+        return $b['games'] <=> $a['games']
+            ?: ($a['control']['initial'] ?? 0) <=> ($b['control']['initial'] ?? 0)
+            ?: ($a['control']['increment'] ?? 0) <=> ($b['control']['increment'] ?? 0);
+    });
+    $tail = array_slice($lines, CHESS_STATS_CONTROL_TOP);
+    return [
+        'lines' => array_slice($lines, 0, CHESS_STATS_CONTROL_TOP),
+        'others' => count($tail),
+        'otherGames' => array_sum(array_column($tail, 'games')),
+        'games' => count($games),
+    ];
+}
+
 function chess_stats_record($games) {
     $win = $draw = $loss = $unfinished = $unknown = 0;
     $byMode = ['computer' => 0, 'local' => 0, 'online' => 0];
@@ -192,6 +229,7 @@ function chess_stats_record($games) {
         'scoreRate' => chess_stats_score($win, $draw, $decided),
         'byColor' => ['w' => chess_stats_side($white), 'b' => chess_stats_side($black)],
         'byMode' => $byMode,
+        'byControl' => chess_stats_by_control($games),
     ];
 }
 

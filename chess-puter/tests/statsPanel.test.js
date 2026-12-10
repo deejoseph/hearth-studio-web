@@ -45,6 +45,17 @@ const reply = (over = {}) => ({
       b: { games: 9, wins: 4, draws: 2, losses: 3, undecided: 0, scoreRate: 0.556 },
     },
     byMode: { computer: 15, local: 4, online: 5 },
+    // 时限切片：前三种逐个列，尾巴折成 others（见 chess_stats_by_control）。
+    byControl: {
+      lines: [
+        { control: null, games: 9 },
+        { control: { initial: 300000, increment: 3000 }, games: 6 },
+        { control: { initial: 600000, increment: 0 }, games: 5 },
+      ],
+      others: 2,
+      otherGames: 4,
+      games: 24,
+    },
   },
   activity: {
     ready: true, reason: null, granularity: 'day', games: 24, activeBuckets: 9,
@@ -96,17 +107,59 @@ describe('AI军师面板读出来的数字', () => {
     expect(rowOf(record, '黑方').map((cell) => cell.text)).toEqual(['黑方', '4 / 2 / 3', '55.6%']);
     expect(rowOf(record, '未收官')[1].text).toBe('3');
     expect(rowOf(record, '没记颜色')).toBeUndefined();
+    // 胜和负只出图，不再多摆一行字：图例里本来就带这三个词和它们的数。
+    expect(record.charts).toHaveLength(1);
+    expect(record.charts[0].parts.map((part) => [part.id, part.label, part.value]))
+      .toEqual([['win', '胜', 11], ['draw', '和', 4], ['loss', '负', 6]]);
   });
 
-  it('按模式那三个词跟页签一致，月范围换的是那一格标签', () => {
+  it('按模式与时限各出一张堆叠图：模式跟页签同名，时限按棋盘菜单那样写', () => {
     const daily = blockOf(statsViewModel(reply()), 'activity');
-    expect(rowOf(daily, '按模式')[1].text).toBe('电脑 15 · 讲解 4 · 在线 5');
+    expect(rowOf(daily, '按模式')).toBeUndefined();
     expect(kpi(daily, '有棋的天数')).toBe('9');
+
+    const trend = daily.charts.find((chart) => chart.id === 'activity-trend');
+    expect(trend.kind).toBe('line');
+    expect(trend.title).toBe('每天下了几盘');
+    // 空桶后端照发，y 是 0 不是 null：那天真的没下，不能断开。
+    expect(trend.yMin).toBe(0);
+    expect(trend.yInteger).toBe(true);
+    expect(trend.series[0].points).toEqual([
+      { x: 0, y: 3, label: '12-01' },
+      { x: 1, y: 2, label: '12-02' },
+    ]);
+
+    const modes = daily.charts.find((chart) => chart.id === 'activity-modes');
+    expect(modes.kind).toBe('stacked');
+    expect(modes.parts.map((part) => [part.label, part.value]))
+      .toEqual([['电脑', 15], ['讲解', 4], ['在线', 5]]);
+
+    const controls = daily.charts.find((chart) => chart.id === 'activity-controls');
+    expect(controls.parts.map((part) => [part.id, part.label, part.value])).toEqual([
+      ['slot-0', '不限时', 9],
+      ['slot-1', '5+3', 6],
+      ['slot-2', '10+0', 5],
+      ['other', '其他 2 种', 4],
+    ]);
+
     const monthly = blockOf(statsViewModel(reply({
-      activity: { ready: true, reason: null, granularity: 'month', games: 40, activeBuckets: 3, buckets: [] },
+      activity: {
+        ready: true, reason: null, granularity: 'month', games: 40, activeBuckets: 2,
+        buckets: [{ key: '2026-11', games: 12 }, { key: '2026-12', games: 28 }],
+      },
     })), 'activity');
-    expect(kpi(monthly, '有棋的月份')).toBe('3');
+    expect(kpi(monthly, '有棋的月份')).toBe('2');
     expect(kpi(monthly, '有棋的天数')).toBeUndefined();
+    const monthlyTrend = monthly.charts.find((chart) => chart.id === 'activity-trend');
+    expect(monthlyTrend.title).toBe('每月下了几盘');
+    expect(monthlyTrend.series[0].points.map((point) => point.label)).toEqual(['2026-11', '2026-12']);
+  });
+
+  it('没得可分的切片不出图：全 0 的模式、没时限列的旧回复都不留空壳', () => {
+    const bare = blockOf(statsViewModel(reply({
+      record: { ...reply().record, byMode: { computer: 0, local: 0, online: 0 }, byControl: undefined },
+    })), 'activity');
+    expect(bare.charts.map((chart) => chart.id)).toEqual(['activity-trend']);
   });
 
   it('质量把失误和错着分开说，开局表把门槛那句话交给接口那份数', () => {
@@ -167,7 +220,7 @@ describe('AI军师面板读出来的数字', () => {
       '这些对局没识别出开局。走满三四手常见开局就能认出来。',
       '还没有等级分记录。做几组题，题库分就会记进来。',
     ]);
-    expect(blocks.every((item) => !item.kpis && !item.rows && !item.note)).toBe(true);
+    expect(blocks.every((item) => !item.kpis && !item.rows && !item.charts && !item.note)).toBe(true);
   });
 
   it('截断与趋势不够只补一句话，不把上限写死在界面', () => {
@@ -216,6 +269,18 @@ describe('AI军师面板读出来的数字', () => {
           }
         }
         if (spec.note) expect(translateText(spec.note), spec.note).not.toMatch(/[\u3400-\u9fff]/);
+        // 图上的字（标题、图例、无障碍标签）也要翻得干净。
+        for (const chart of spec.charts ?? []) {
+          for (const text of [chart.title, chart.ariaLabel]) {
+            if (text) expect(translateText(text), text).not.toMatch(/[\u3400-\u9fff]/);
+          }
+          for (const part of chart.parts ?? []) {
+            expect(translateText(part.label), part.label).not.toMatch(/[\u3400-\u9fff]/);
+          }
+          for (const line of chart.series ?? []) {
+            expect(translateText(line.label), line.label).not.toMatch(/[\u3400-\u9fff]/);
+          }
+        }
       }
       for (const code of ['no_games', 'no_finished_games', 'unknown_color', 'no_analyzed_games',
         'no_opening_tags', 'too_few_games', 'too_few_buckets', 'no_rating_points', 'one_rating_point']) {
@@ -223,7 +288,8 @@ describe('AI军师面板读出来的数字', () => {
         expect(translateText(statsEmptyText(code)), code).not.toMatch(/[\u3400-\u9fff]/);
       }
       expect(translateText(statsSigned(0))).toBe('Even');
-      expect(translateText('电脑 15 · 讲解 4 · 在线 5')).toBe('Computer 15 · Two Players 4 · Online 5');
+      expect(translateText('其他 2 种')).toBe('2 other time controls');
+      expect(translateText('其他 1 种')).toBe('1 other time control');
       expect(translateText('每条开局线要满 5 盘才列出来。'))
         .toBe('Each opening line needs 5 games before it is listed.');
     } finally {
@@ -232,7 +298,7 @@ describe('AI军师面板读出来的数字', () => {
   });
 });
 
-/** 只给 statsPanel.js 用到的那些成员。 */
+/** 只给 statsPanel.js 用到的那些成员（外加图表基件要量的那几个）。 */
 function fakeNode(name = '') {
   const classes = new Set();
   const listeners = new Map();
@@ -245,8 +311,13 @@ function fakeNode(name = '') {
     dataset: {},
     hidden: false,
     open: false,
+    // 图表基件按真实像素宽度出图，量不到就退回 320；提示框定位也读这两个。
+    clientWidth: 360,
+    offsetWidth: 0,
+    style: {},
     attributes,
     classList: {
+      add: (className) => classes.add(className),
       toggle: (className, on) => (on ? classes.add(className) : classes.delete(className)),
       contains: (className) => classes.has(className),
     },
@@ -300,6 +371,8 @@ function mount(payload, { player = { id: 7 }, backfilled = true } = {}) {
   vi.stubGlobal('document', {
     getElementById: get,
     createElement: (name) => fakeNode(name),
+    // 图表基件的 SVG 走 createElementNS；没有它 panel 一挂就炸。
+    createElementNS: (_namespace, name) => fakeNode(name),
   });
   // 每挂一次换一个空存储：回填那枚「一天一轮」的时间戳不该跨用例串味。
   const stamped = new Map();

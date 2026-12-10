@@ -28,6 +28,8 @@ function raw($overrides = []) {
         'blunders' => null,
         'mistakes' => null,
         'inaccuracies' => null,
+        'control_initial' => null,
+        'control_increment' => null,
     ], $overrides);
 }
 
@@ -57,6 +59,12 @@ $assert($row['plies'] === 12, 'row: mysqli 返回的字符串手数会转成整�
 $assert(chess_stats_row(raw(['opening_eco' => 'f00']))['eco'] === null, 'row: F 段不是开局表里的码');
 $assert(chess_stats_row(raw(['opening_eco' => 'c50', 'opening_name' => 'Sicilian']))['eco'] === 'C50', 'row: ECO 统一大写');
 $assert(chess_stats_row(raw(['opening_eco' => 'c50', 'opening_name' => str_repeat('x', 200)]))['name'] === null, 'row: 过长的开局名丢掉');
+$assert(chess_stats_row(raw(['control_initial' => 300000, 'control_increment' => 3000]))['control']
+    === ['initial' => 300000, 'increment' => 3000], 'row: 时间控制按毫秒原样带出，不按列注释换算');
+$assert(chess_stats_row(raw(['control_initial' => '600000', 'control_increment' => null]))['control']
+    === ['initial' => 600000, 'increment' => 0], 'row: mysqli 的字符串能转成整数，增量缺了当 0');
+$assert(chess_stats_row(raw(['control_initial' => 0, 'control_increment' => 3000]))['control'] === null, 'row: 没有初始时间就是不限时');
+$assert(chess_stats_row(raw(['control_initial' => 999999999]))['control'] === null, 'row: 越界的初始时间当没有，不当 0 分钟');
 
 $assert(chess_stats_outcome(chess_stats_row(win(1))) === 'win', 'outcome: 执白赢 1-0');
 $assert(chess_stats_outcome(chess_stats_row(win(1, 'b'))) === 'loss', 'outcome: 白胜对我是输');
@@ -75,6 +83,8 @@ foreach (['totals', 'record', 'activity', 'quality', 'openings'] as $block) {
 }
 $assert($empty['quality']['trend']['reason'] === 'no_games', 'payload: 空库时准确率趋势也说 no_games');
 $assert($empty['ratings']['reason'] === 'no_rating_points', 'payload: 没记过分就说没记过');
+$assert($empty['record']['byControl'] === ['lines' => [], 'others' => 0, 'otherGames' => 0, 'games' => 0],
+    'payload: 空库的时间控制切片也是同一副形状');
 $wire = json_encode($empty);
 $assert(strpos($wire, 'rank') === false && strpos($wire, 'percentile') === false, 'payload: 不做假排名，字段里就不该出现');
 
@@ -93,6 +103,29 @@ $noColor = chess_stats_record(chess_stats_games([raw(['finished_at' => $now - $d
 $assert($noColor['ready'] === false && $noColor['reason'] === 'unknown_color', 'record: 只有旧存档时说 unknown_color');
 $drawless = chess_stats_record(chess_stats_games([raw(['finished_at' => $now - $day, 'result' => '*'])], $window7));
 $assert($drawless['reason'] === 'no_finished_games', 'record: 全是没下完的要说清楚');
+
+$controls = chess_stats_by_control(chess_stats_games([
+    raw(['finished_at' => $now - $day, 'control_initial' => 300000, 'control_increment' => 0]),
+    raw(['finished_at' => $now - 2 * $day, 'control_initial' => 300000, 'control_increment' => 0]),
+    raw(['finished_at' => $now - 3 * $day, 'control_initial' => 600000, 'control_increment' => 2000]),
+    raw(['finished_at' => $now - 4 * $day]),
+], $window7));
+$assert($controls['games'] === 4, 'control: 切片不丢对局');
+$assert($controls['lines'][0]['control'] === ['initial' => 300000, 'increment' => 0] && $controls['lines'][0]['games'] === 2, 'control: 盘数多的排前面');
+// 一样多的两档按初始时间长短排：不限时（0）在前，10+2 在后，顺序才不随取数顺序跳。
+$assert($controls['lines'][1]['control'] === null && $controls['lines'][2]['control'] === ['initial' => 600000, 'increment' => 2000],
+    'control: 一样多按时限长短排，不限时的 initial 记成 0');
+$assert($controls['others'] === 0 && $controls['otherGames'] === 0, 'control: 没超上限就不折');
+
+$manyControls = [];
+for ($i = 0; $i < CHESS_STATS_CONTROL_TOP + 2; $i++) {
+    $manyControls[] = raw(['finished_at' => $now - $day, 'control_initial' => 60000 * ($i + 1), 'control_increment' => 0]);
+}
+$folded = chess_stats_by_control(chess_stats_games($manyControls, $window7));
+$assert(count($folded['lines']) === CHESS_STATS_CONTROL_TOP, 'control: 只列前几种');
+$assert($folded['others'] === 2 && $folded['otherGames'] === 2, 'control: 超出的折成其他，盘数照实报');
+$assert($folded['lines'][0]['control'] === ['initial' => 60000, 'increment' => 0], 'control: 盘数一样时短的时限在前');
+$assert(chess_stats_by_control([])['lines'] === [], 'control: 空库给空表，不补一行 0');
 
 $activity = chess_stats_activity(chess_stats_games([
     win(strtotime('2026-12-03T00:30:00Z') * 1000),
@@ -184,6 +217,8 @@ $assert($payload['totals']['games'] === 2 && $payload['totals']['moves'] === 40,
 $assert($payload['totals']['truncated'] === false, 'payload: 没取满不说截断');
 $assert($payload['thresholds']['trend'] === CHESS_STATS_TREND_MIN, 'payload: 阈值随响应下发，界面不写死');
 $assert($payload['ratings']['series'][0]['change'] === 60, 'payload: 等级分曲线进响应');
+$assert($payload['record']['byControl']['games'] === 2 && $payload['record']['byControl']['lines'][0]['control'] === null,
+    'payload: 时间控制切片进响应，没记时限的对局算不限时');
 
 $many = [];
 for ($i = 0; $i <= CHESS_STATS_GAME_LIMIT; $i++) {

@@ -5,13 +5,15 @@
  * 每块带 ready/reason，reason 是接口的一部分，这里只按它出话，不在前端重算门槛。
  * 不够就直说不够——不补 0、不画假图、不给假名次。
  *
- * 这一层先只放数字与表格（M1 的图在 #453/#455 接），所以每个版块的骨架和空态
- * 就长这样，后面插图不换结构。
+ * 这一层把后端算好的数摆出来：数字、表格和图（#453 的基件）。图上每个点都是
+ * 后端给的，够不够画由 reason 说了算 —— 这里只决定摆不摆，不补点、不造线。
  */
 
+import { controlText } from '../game/clock.js';
 import { getStats } from '../net/stats.js';
 import { ensureBackfilled } from '../net/backfill.js';
 import { problemText } from '../net/auth.js';
+import { mountLineChart, mountStackedBar } from './charts.js';
 import { setUserText } from '../i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -100,7 +102,29 @@ function emptyBlock(reason) {
   return p;
 }
 
-function block(spec) {
+/** 全是 0 的堆叠条画出来只是一条空槽，别放进版块里。 */
+function hasData(parts) {
+  return parts.some((part) => Number.isFinite(part.value) && part.value > 0);
+}
+
+/** 时限切片：每种时限一格，超出上限的那几种后端已经折成 otherGames。 */
+function controlParts(byControl) {
+  const parts = (byControl?.lines ?? []).map((line, index) => ({
+    id: `slot-${index}`,
+    label: controlText(line.control),
+    value: line.games ?? 0,
+  }));
+  if (byControl?.others > 0) {
+    parts.push({ id: 'other', label: `其他 ${byControl.others} 种`, value: byControl.otherGames ?? 0 });
+  }
+  return parts;
+}
+
+/**
+ * 图先在版块里占好位置（wrapper），真正画要等版块进了 DOM —— 基件按容器的真实
+ * 像素宽度画，没挂上去时量不到宽度。pending 收集起来交给 mountStatsPanel 画。
+ */
+function block(spec, pending) {
   const section = document.createElement('section');
   section.className = 'stats-block';
   section.dataset.statsBlock = spec.id;
@@ -129,6 +153,25 @@ function block(spec) {
     note.className = 'stats-note';
     note.textContent = spec.note;
     section.append(note);
+  }
+  for (const chart of spec.charts ?? []) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'stats-chart';
+    if (chart.title) {
+      const caption = document.createElement('p');
+      caption.className = 'stats-chart-title';
+      caption.textContent = chart.title;
+      wrapper.append(caption);
+    }
+    const box = document.createElement('div');
+    wrapper.append(box);
+    section.append(wrapper);
+    pending?.push({
+      wrapper,
+      box,
+      kind: chart.kind,
+      options: { ...chart, ariaLabel: chart.ariaLabel ?? chart.title },
+    });
   }
   return section;
 }
@@ -188,6 +231,16 @@ export function statsViewModel(payload) {
         { label: '得分率', value: statsPercent(record.scoreRate) },
       ],
       rows: [...rows, ...counts],
+      charts: [{
+        id: 'record-mix',
+        kind: 'stacked',
+        ariaLabel: '战绩',
+        parts: [
+          { id: 'win', label: '胜', value: record.wins ?? 0 },
+          { id: 'draw', label: '和', value: record.draws ?? 0 },
+          { id: 'loss', label: '负', value: record.losses ?? 0 },
+        ],
+      }],
     });
   }
 
@@ -196,12 +249,43 @@ export function statsViewModel(payload) {
     blocks.push({ id: 'activity', title: '练习强度', ready: false, reason: activity.reason });
   } else {
     const monthly = activity.granularity === 'month';
-    const modes = payload.record?.byMode ?? {};
+    const charts = [];
+    const buckets = activity.buckets ?? [];
+    if (buckets.length) {
+      charts.push({
+        id: 'activity-trend',
+        kind: 'line',
+        title: monthly ? '每月下了几盘' : '每天下了几盘',
+        // 空桶后端照发（那天 0 盘），所以 y 就是 0，不是「没数据」——
+        // 折线在 0 上是真的「那天没下」，不能断开。
+        series: [{
+          id: 'games',
+          label: '对局',
+          points: buckets.map((bucket, index) => ({
+            x: index,
+            y: bucket.games ?? 0,
+            label: monthly ? bucket.key : String(bucket.key).slice(5),
+          })),
+        }],
+        yMin: 0,
+        yInteger: true,
+        labelWidth: monthly ? 48 : 34,
+      });
+    }
     // 三个词跟模式切换那三个页签一致（电脑 / 讲解 / 在线，见 index.html）。
-    const modeRow = [
-      cellLabel('按模式'),
-      cellValue(`电脑 ${modes.computer ?? 0} · 讲解 ${modes.local ?? 0} · 在线 ${modes.online ?? 0}`),
+    const modes = payload.record?.byMode ?? {};
+    const modeParts = [
+      { id: 'computer', label: '电脑', value: modes.computer ?? 0 },
+      { id: 'local', label: '讲解', value: modes.local ?? 0 },
+      { id: 'online', label: '在线', value: modes.online ?? 0 },
     ];
+    if (hasData(modeParts)) {
+      charts.push({ id: 'activity-modes', kind: 'stacked', title: '按模式', parts: modeParts });
+    }
+    const controlSlice = controlParts(payload.record?.byControl);
+    if (hasData(controlSlice)) {
+      charts.push({ id: 'activity-controls', kind: 'stacked', title: '按时限', parts: controlSlice });
+    }
     blocks.push({
       id: 'activity',
       title: '练习强度',
@@ -210,7 +294,7 @@ export function statsViewModel(payload) {
         { label: '对局', value: String(activity.games ?? 0) },
         { label: monthly ? '有棋的月份' : '有棋的天数', value: String(activity.activeBuckets ?? 0) },
       ],
-      rows: [modeRow],
+      charts,
       note: null,
     });
   }
@@ -301,6 +385,8 @@ export function mountStatsPanel({ player, openAccount, fetchImpl, onOpen }) {
   let range = 30;
   /** 每次请求记一号：切范围的旧回复不能盖掉新的。 */
   let epoch = 0;
+  /** 画过的图：清场时先 destroy，观察器才不会挂在已经拆掉的节点上。 */
+  let charts = [];
 
   function paintRanges() {
     for (const button of el.ranges.querySelectorAll('button')) {
@@ -316,6 +402,8 @@ export function mountStatsPanel({ player, openAccount, fetchImpl, onOpen }) {
   }
 
   function clearBlocks() {
+    for (const handle of charts) handle.destroy();
+    charts = [];
     el.blocks.replaceChildren();
   }
 
@@ -342,7 +430,20 @@ export function mountStatsPanel({ player, openAccount, fetchImpl, onOpen }) {
       return;
     }
     say('');
-    el.blocks.append(...statsViewModel(reply).map(block));
+    const pending = [];
+    el.blocks.append(...statsViewModel(reply).map((spec) => block(spec, pending)));
+    // 版块进了 DOM 才画：基件按容器的真实像素宽度出图，没挂上去量不到宽度。
+    for (const item of pending) {
+      const handle = item.kind === 'line'
+        ? mountLineChart(item.box, item.options)
+        : mountStackedBar(item.box, item.options);
+      // 没什么可画的图不留空壳，连标题一起撤掉。
+      if (!handle) {
+        item.wrapper.replaceChildren();
+        continue;
+      }
+      charts.push(handle);
+    }
   }
 
   function buildRanges() {

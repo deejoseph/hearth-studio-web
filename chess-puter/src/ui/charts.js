@@ -205,6 +205,7 @@ function xAxisLabels(svg, items, positionOf, height, labelWidth = LABEL_WIDTH) {
  *
  * series: [{ id, label, points: [{ x, y, label }] }]，x 是数值（时间戳或序号），
  * y 为 null 表示那一格没数据。series 里只有一条时不出图例。
+ * yInteger 给计数轴用（每天几盘），刻度只出整数，不出现「0.5 盘」。
  * 没有任何能画的点就返回 null，容器保持原样（空态由调用方按 reason 出话）。
  */
 export function mountLineChart(container, {
@@ -212,6 +213,7 @@ export function mountLineChart(container, {
   yFormat = (value) => String(value),
   yMin,
   yMax,
+  yInteger = false,
   ariaLabel = '',
   height = 170,
   labelWidth = LABEL_WIDTH,
@@ -239,7 +241,7 @@ export function mountLineChart(container, {
   const xMin = xs[0];
   const xMax = xs[xs.length - 1];
   const dataY = extent(ys);
-  const domain = chartTicks(yMin ?? dataY.min, yMax ?? dataY.max, 3);
+  const domain = chartTicks(yMin ?? dataY.min, yMax ?? dataY.max, 3, { integer: yInteger });
   const plotHeight = Math.max(1, height - PADDING.top - PADDING.bottom);
   const yScale = chartScale(domain.min, domain.max, PADDING.top + plotHeight, PADDING.top);
 

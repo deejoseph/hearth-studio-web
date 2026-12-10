@@ -297,6 +297,26 @@ describe('折线图', () => {
     expect(box.children).toHaveLength(0);
     expect(observers[0].disconnected).toBe(true);
   });
+
+  it('计数轴只出整数刻度，两盘以内不出现「0.5 盘」', () => {
+    stubDom();
+    const series = [{
+      id: 'games',
+      points: [{ x: 0, y: 0, label: 'd01' }, { x: 1, y: 1, label: 'd02' }],
+    }];
+    const axisTexts = (box) => findAll(box, 'text').map((item) => item.textContent);
+
+    const plain = container();
+    mountLineChart(plain, { series });
+    expect(axisTexts(plain)).toContain('0.5');
+
+    const counted = container();
+    mountLineChart(counted, { series, yInteger: true });
+    const numbers = axisTexts(counted).filter((text) => /^-?\d/.test(text)).map(Number);
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(numbers.every(Number.isInteger)).toBe(true);
+    expect(axisTexts(counted)).not.toContain('0.5');
+  });
 });
 
 describe('堆叠横条', () => {
@@ -399,5 +419,14 @@ describe('图表的画法', () => {
     expect(SOURCE).not.toMatch(/innerHTML/);
     expect(SOURCE).not.toMatch(/setAttribute\(\s*'style'/);
     expect(SOURCE).toMatch(/createElementNS/);
+  });
+
+  it('底色的 .chart-swatch 规则排在分色规则之前，色块才跟着堆叠条换色', () => {
+    const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+    const base = css.indexOf('.chart-swatch {');
+    expect(base).toBeGreaterThan(-1);
+    for (const name of ['win', 'slot-0', 'other']) {
+      expect(css.indexOf(`.chart-swatch-${name} {`)).toBeGreaterThan(base);
+    }
   });
 });

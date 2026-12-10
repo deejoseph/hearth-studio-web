@@ -24,7 +24,7 @@ chess_schema($conn);
 
 // 只取分析列，不取 payload：一盘存档的 JSON 能有几十 KB，而统计只要这几个数。
 $stmt = $conn->prepare('SELECT finished_at, mode, result, player_color, ply_count, opening_eco, opening_name,'
-    . ' accuracy, blunders, mistakes, inaccuracies'
+    . ' accuracy, blunders, mistakes, inaccuracies, control_initial, control_increment'
     . ' FROM chess_library WHERE player_id = ? AND finished_at > ?'
     . ' ORDER BY finished_at DESC LIMIT ' . (CHESS_STATS_GAME_LIMIT + 1));
 if (!$stmt) {
