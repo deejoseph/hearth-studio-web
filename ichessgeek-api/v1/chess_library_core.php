@@ -196,14 +196,25 @@ function chess_library_validate($body) {
     $gameId = $body['id'] ?? null;
     $at = $body['at'] ?? null;
     $mode = $body['mode'] ?? null;
+    // 来源：平台上下的（played）还是上传的棋谱（imported）。v1 存档早于上传功能，
+    // 一律按 played 算，不采信 payload 里可能被塞进来的值。
+    $origin = $body['origin'] ?? 'played';
+    if ($version === 1) {
+        $origin = 'played';
+    }
     $result = $body['result'] ?? null;
     $white = $body['white'] ?? null;
     $black = $body['black'] ?? null;
     $termination = $body['termination'] ?? null;
     $sans = chess_library_sans($body['sans'] ?? null);
-    if (!is_string($gameId) || $gameId === '' || strlen($gameId) > 40
+    // 上传的棋谱没有平台模式，mode 必须是 null —— 硬塞一个值就会混进按模式分的统计
+    $modeOk = $origin === 'imported'
+        ? $mode === null
+        : in_array($mode, ['computer', 'local', 'online'], true);
+    if (!in_array($origin, ['played', 'imported'], true)
+        || !is_string($gameId) || $gameId === '' || strlen($gameId) > 40
         || !is_int($at) || $at <= 0
-        || !in_array($mode, ['computer', 'local', 'online'], true)
+        || !$modeOk
         || !in_array($result, ['1-0', '0-1', '1/2-1/2', '*'], true)
         || !is_string($white) || $white === '' || strlen($white) > 120
         || !is_string($black) || $black === '' || strlen($black) > 120
@@ -259,6 +270,7 @@ function chess_library_validate($body) {
         'v' => 2,
         'id' => $gameId,
         'at' => $at,
+        'origin' => $origin,
         'mode' => $mode,
         'level' => $level,
         'sans' => $sans,
@@ -293,6 +305,7 @@ function chess_library_game($row) {
         'id' => $row['game_id'],
         'at' => (int) $row['finished_at'],
         'mode' => $row['mode'],
+        'origin' => $row['origin'] ?? 'played',
         'level' => $row['level'],
         'sans' => json_decode($row['sans'], true),
         'result' => $row['result'],

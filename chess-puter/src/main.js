@@ -88,9 +88,10 @@ import {
   timeControl,
 } from './game/clock.js';
 import { buildPgn, buildAnnotatedPgn, bundleFilename, bundlePgn, pgnFilename } from './game/pgn.js';
-import { addEntry, pushToServer, deleteFromServer, loadLibrary } from './game/library.js';
+import { addEntry, pushToServer, deleteFromServer, loadLibrary, syncFromServer } from './game/library.js';
 import { clearGame, loadGame, saveGame } from './game/persistence.js';
 import { mountLibrary } from './ui/library.js';
+import { mountLibraryImport } from './ui/libraryImport.js';
 import { mountCoachPref } from './ui/coachPref.js';
 import { mountCoachProfile } from './ui/coachProfile.js';
 import { mountCoachDirectory } from './ui/coachDirectory.js';
@@ -326,6 +327,7 @@ const els = {
   confirmNo: $('confirm-no'),
   accountDialog: $('account-dialog'),
   libraryDialog: $('library-dialog'),
+  libraryImportDialog: $('library-import-dialog'),
   themeButtons: document.querySelectorAll('.theme-toggle [data-theme-choice]'),
 };
 
@@ -601,7 +603,10 @@ function libraryEntryFromBoard(end, previous = null) {
   return {
     id: previous?.id ?? archiveId,
     at: previous?.at ?? Date.now(),
-    mode: previous?.mode ?? mode,
+    // 上传的棋谱没有对弈模式（服务端只收 mode=null）；打开存档会临时切到讲解，
+    // 但那不该把它的来源洗掉 —— 否则重存一次就从「上传」变回「自己下的」。
+    origin: previous?.origin ?? 'played',
+    mode: previous?.origin === 'imported' ? null : (previous?.mode ?? mode),
     level: previous ? previous.level : (mode === 'computer' ? level : null),
     sans: game.history().map((m) => m.san),
     result: end.result,
@@ -5594,6 +5599,21 @@ const libraryPanel = mountLibrary({
     savePgnFile(name, text, () => showToast('下载被浏览器拦下了 —— 换个浏览器再试。')),
 });
 
+/**
+ * 上传棋谱（见 ui/libraryImport.js）。导入/撤销之后服务端才是准的：
+ * 先把整本库拉回来，棋谱库面板再照新数据重画。
+ */
+const libraryImportPanel = mountLibraryImport({
+  showToast,
+  askConfirm,
+  canOpen: requirePlayAccess,
+  player: () => account?.player() ?? null,
+  onChanged: async () => {
+    await syncFromServer();
+    libraryPanel.refresh();
+  },
+});
+
 /* ------------------------------------------------------------------ */
 /* Account                                                             */
 /* ------------------------------------------------------------------ */
@@ -5648,6 +5668,8 @@ account = mountAccount({
       }
     }
     libraryPanel.refresh();
+    // 撤销按钮的批次记录按账号存：换了人，那一格就该换成他自己的（或空着）。
+    libraryImportPanel.refresh();
     refreshLearningPanels();
     void syncLearningProgress();
     // 登录/注册/退出的那一下就把"请先登录"那行收掉：它说的是刚才那个身份。
@@ -6059,11 +6081,12 @@ closeOnBackdropClick(els.gameoverDialog);
 closeOnBackdropClick(els.confirmDialog);
 closeOnBackdropClick(els.accountDialog);
 closeOnBackdropClick(els.libraryDialog);
+closeOnBackdropClick(els.libraryImportDialog);
 
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   // Escape in the account or library panel closes that panel and nothing else.
-  if (e.target instanceof Element && e.target.closest('#account-dialog, #library-dialog')) return;
+  if (e.target instanceof Element && e.target.closest('#account-dialog, #library-dialog, #library-import-dialog')) return;
   // Dialogs close natively on Escape; handle them here too so the shortcut
   // cannot be lost, and so Escape means "close dialog" before "deselect".
   if (els.promoDialog.open) {

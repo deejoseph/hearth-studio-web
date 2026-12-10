@@ -12,18 +12,26 @@
  * Also handles FEN strings for direct position import.
  */
 
-const RESULTS = ['1-0', '0-1', '1/2-1/2', '*'];
+export const RESULTS = ['1-0', '0-1', '1/2-1/2', '*'];
 
 /**
  * Parse a PGN string into structured data.
  *
+ * 宽松模式（默认，棋盘导入用）读不懂的 token 静静丢掉，返回形状只有四个键。
+ * 严格模式（上传通道用）把每一个读不懂的 token 记进 `rejected`
+ * （{ ply, token }），由调用方整份拒绝 —— 上传一局"少了半步"的棋，
+ * 比明确说"第 23 步读不懂"糟糕得多。
+ *
  * @param {string} pgn - the PGN text
- * @returns {{ tags: Object<string, string>, moves: string[], comments: string[], result: string }}
+ * @param {{ strict?: boolean }} [options]
+ * @returns {{ tags: Object<string, string>, moves: string[], comments: string[], result: string,
+ *            rejected?: Array<{ ply: number, token: string }> }}
  */
-export function parsePgn(pgn) {
+export function parsePgn(pgn, { strict = false } = {}) {
   const tags = {};
   const moves = [];
   const comments = [];
+  const rejected = [];
   let result = '*';
 
   // Normalize line endings
@@ -55,9 +63,6 @@ export function parsePgn(pgn) {
 
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
-
-    // Skip line numbers (1. 2. etc) and ellipsis (...)
-    if (/^\d+\.$/.test(token) || token === '...') continue;
 
     // Result marker
     if (RESULTS.includes(token)) {
@@ -96,14 +101,63 @@ export function parsePgn(pgn) {
       continue;
     }
 
+    // 回合号 / 省略号 / 单独成词的评判标记：不是走法，也不算"读不懂"
+    if (isSkippableToken(token)) continue;
+
     // Move (SAN notation)
-    if (isValidSan(token)) {
-      moves[ply] = token;
+    const san = normalizeSanToken(token);
+    if (isValidSan(san)) {
+      moves[ply] = san;
       ply++;
+      continue;
     }
+    // 宽松模式照旧丢掉；严格模式记下来交给调用方整份拒绝
+    if (strict) rejected.push({ ply, token });
   }
 
-  return { tags, moves, comments, result };
+  const parsed = { tags, moves, comments, result };
+  if (strict) parsed.rejected = rejected;
+  return parsed;
+}
+
+/**
+ * 纯回合号、省略号、单独成词的 '!'/'?'、'e.p.' 和评价符号（+- 之类）。
+ * 这些不是走法，但也不是"这局棋读不懂" —— 跳过它们不算丢棋。
+ */
+function isSkippableToken(token) {
+  if (/^\d+\.+$/.test(token)) return true; // 1. / 1... / 23.
+  if (/^\.+$/.test(token)) return true; // ...
+  if (/^[!?]+$/.test(token)) return true; // !? 单独成词
+  if (/^e\.?p\.?$/i.test(token)) return true; // e.p.
+  return EVAL_MARKS.has(token); // += / +/- / =/+ / ∞ 之类
+}
+
+const EVAL_MARKS = new Set(['=', '+=', '=+', '+/-', '-/+', '+/=', '=/+', '+-', '-+', '∞', '⩲', '⩱']);
+
+/**
+ * 不同站点导出的"合法但写法不标准"的走法归一到一种写法：
+ *   - 粘在走法上的回合号：`1.e4` / `1...c5` / `12.Nf3`
+ *   - 粘在走法上的 NAG 与评判：`e4$1` / `Nf3!?` / `Qxd5??`
+ *   - 吃过路兵的尾巴：`exd6e.p.`
+ *   - 零和字母的易位：`0-0` / `o-o` → `O-O`
+ *   - 不带等号的升变：`e8Q` / `exd8q+` → `e8=Q` / `exd8=Q+`
+ * 已经是标准写法的原样返回（大小写和 +/# 都不动）。
+ *
+ * @param {string} token
+ * @returns {string}
+ */
+export function normalizeSanToken(token) {
+  let text = String(token ?? '').trim();
+  text = text.replace(/^(?:\d+\.{1,3}|\.{3})/, '');
+  text = text.replace(/\$[0-9]+$/, '').replace(/[!?]+$/, '');
+  text = text.replace(/e\.?p\.?$/i, '');
+  if (/^0-0(-0)?[+#]?$/.test(text)) text = text.replace(/0/g, 'O');
+  else if (/^o-o(-o)?[+#]?$/i.test(text)) text = text.toUpperCase();
+  const promotion = /^([a-h](?:x[a-h])?[18])([qrbnQRBN])([+#]?)$/.exec(text);
+  if (promotion) {
+    text = `${promotion[1]}=${promotion[2].toUpperCase()}${promotion[3]}`;
+  }
+  return text;
 }
 
 /**

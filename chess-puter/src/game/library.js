@@ -252,7 +252,14 @@ export function parseEntry(data) {
   if (data.legacy !== undefined && typeof data.legacy !== 'boolean') return null;
   if (typeof data.id !== 'string' || data.id === '' || data.id.length > 40) return null;
   if (!Number.isFinite(data.at) || data.at <= 0) return null;
-  if (!MODES.includes(data.mode) || !RESULTS.includes(data.result)) return null;
+  // 来源：v1 早于上传功能，一律 played，不采信 payload；v2 缺省也按 played
+  // （上传上线前写下的本地存档没有这个字段）。上传的棋谱没有平台模式，
+  // mode 必须是 null —— 和服务端同一个口径。
+  const origin = data.v === 1 ? 'played' : (data.origin ?? 'played');
+  if (origin !== 'played' && origin !== 'imported') return null;
+  const mode = data.mode ?? null;
+  if (origin === 'imported' ? mode !== null : !MODES.includes(mode)) return null;
+  if (!RESULTS.includes(data.result)) return null;
   if (typeof data.white !== 'string' || data.white.length > 120) return null;
   if (typeof data.black !== 'string' || data.black.length > 120) return null;
   if (typeof data.termination !== 'string' || data.termination.length > 24) return null;
@@ -279,7 +286,8 @@ export function parseEntry(data) {
   return {
     id: data.id,
     at: Math.round(data.at),
-    mode: data.mode,
+    origin,
+    mode,
     level: typeof data.level === 'string' && data.level.length <= 12 ? data.level : null,
     sans,
     result: data.result,
@@ -312,7 +320,7 @@ function nextRevision(entry) {
 
 function sameContent(a, b) {
   if (!a || !b) return false;
-  const keys = ['at', 'mode', 'level', 'sans', 'result', 'white', 'black', 'control', 'termination', 'startFen', 'variations', 'review', 'opening', 'color'];
+  const keys = ['at', 'origin', 'mode', 'level', 'sans', 'result', 'white', 'black', 'control', 'termination', 'startFen', 'variations', 'review', 'opening', 'color'];
   return keys.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]));
 }
 

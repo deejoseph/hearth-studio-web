@@ -48,6 +48,14 @@ const PROBLEM_TEXT = {
   too_many_tactics: '战术资料库满了，先删掉一些再存。',
   no_such_tactic: '没找到这条战术资料，可能已经在别处删掉了。',
 
+  // 上传棋谱入库。哪一局、哪一步读不通由界面按 reply 的 game/ply 另说。
+  too_many_games: '一次最多传 60 局，先从文件里只留最近的若干局再试。',
+  bad_batch: '这一批棋谱的标记不对，请重新选文件再传。',
+  result_mismatch: '有一局的棋谱头和走法结果对不上，整份文件没有导入。',
+  replay: '有一局的走法重放不到底，整份文件没有导入。',
+  plan_stale: '这期间棋谱库有变化，额度账重新算了，请再确认一次。',
+  quota: '棋谱库放不下这一整批，请先删掉一些旧局，或者少传一点。',
+
   // Rooms. The referee's codes, worded for the player looking at the board.
   verify_required:
     '先把邮箱确认了 —— 我们发你的那封邮件里的链接，点一下就能和人下棋。',

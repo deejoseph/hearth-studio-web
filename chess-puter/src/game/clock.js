@@ -59,6 +59,16 @@ export function roomControl(timeMs) {
 }
 
 /**
+ * The clock as minutes plus increment — 5+3, the way the picker writes it,
+ * rather than the 300+3 seconds the TimeControl tag inside the file carries.
+ * Shared so the library rows and the stats panel read a saved control alike.
+ */
+export function controlText(control) {
+  if (!control) return '不限时';
+  return `${Math.round(control.initial / 60000)}+${Math.round(control.increment / 1000)}`;
+}
+
+/**
  * Clock face: `m:ss` normally, `h:mm:ss` from an hour up, and `m:ss.t` once
  * the time is low enough that tenths matter. Seconds are truncated, so the
  * clock reads 0:00 exactly when the time is gone.

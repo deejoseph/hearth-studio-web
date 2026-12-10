@@ -129,12 +129,65 @@ function renderPattern(source) {
   match = source.match(/^这\s*(\d+)\s*局会从这台设备和服务器删掉。/);
   if (match) return `${countLabel(match[1], 'game')} will be deleted from this device and the server. Export any games you want to keep first.`;
 
-  // 【AI军师】里两句带数字的话（见 ui/statsPanel.js）。模式那三个词跟页签一致。
+  // 上传棋谱（见 ui/libraryImport.js）：额度账逐行翻译，所以这里都按单行匹配。
+  match = source.match(/^正在读取「(.+)」…$/);
+  if (match) return `Reading “${match[1]}”…`;
+
+  match = source.match(/^正在验收\s*(\d+)\s*局\s*——\s*服务端要逐局重放走法，几十局可能要快一分钟。$/);
+  if (match) return `Checking ${countLabel(match[1], 'game')} — the server replays every move, so a big file can take up to a minute.`;
+
+  match = source.match(/^整份文件没有导入\s*——\s*有\s*(\d+)\s*处读不通，缺了走法的棋不能存：$/);
+  if (match) return `Nothing was imported — ${countLabel(match[1], 'spot')} could not be read; a game with missing moves cannot be stored:`;
+
+  match = source.match(/^文件里有\s*(\d+)\s*局；一次最多传\s*(\d+)\s*局，请先把文件拆小。$/);
+  if (match) return `The file has ${countLabel(match[1], 'game')}; at most ${match[2]} can be imported at once. Split the file first.`;
+
+  match = source.match(/^棋谱库现在\s*(\d+)\s*\/\s*(\d+)\s*局；这批\s*(\d+)\s*局(?:（其中\s*(\d+)\s*局已经在库里）)?。$/);
+  if (match) {
+    const already = match[4] ? ` (${match[4]} already in the library)` : '';
+    return `The library holds ${match[1]}/${match[2]} games; this file has ${match[3]}${already}.`;
+  }
+
+  match = source.match(/^这次会进库\s*(\d+)\s*局。$/);
+  if (match) return `${countLabel(match[1], 'game')} will be added.`;
+
+  match = source.match(/^会挤掉最旧的\s*(\d+)\s*局（它们的复盘和分析也一起删）：$/);
+  if (match) return `The oldest ${countLabel(match[1], 'game')} will be pushed out (their reviews and analyses go too):`;
+
+  match = source.match(/^还有\s*(\d+)\s*局放不进去\s*——\s*库满了，这次不会传：$/);
+  if (match) return `${countLabel(match[1], 'game')} do not fit — the library is full, so they will not be imported this time:`;
+
+  match = source.match(/^我知道这次有\s*(\d+)\s*局不会进库，仍然导入其余\s*(\d+)\s*局。$/);
+  if (match) return `I understand ${countLabel(match[1], 'game')} will not be added; import the other ${match[2]}.`;
+
+  match = source.match(/^导入\s*(\d+)\s*局$/);
+  if (match) return `Import ${countLabel(match[1], 'game')}`;
+
+  match = source.match(/^上次导入的\s*(\d+)\s*局会从这台设备和服务器删掉；本机自己下的棋不受影响。$/);
+  if (match) return `The ${countLabel(match[1], 'game')} from the last import will be deleted from this device and the server; games played here are unaffected.`;
+
+  match = source.match(/^已撤销，删掉\s*(\d+)\s*局。$/);
+  if (match) return `Undone — removed ${countLabel(match[1], 'game')}.`;
+
+  match = source.match(/^写入\s*(\d+)\s*局$/);
+  if (match) return `added ${match[1]}`;
+
+  match = source.match(/^(\d+)\s*局本来就在$/);
+  if (match) return `${match[1]} already in the library`;
+
+  match = source.match(/^挤掉\s*(\d+)\s*局旧棋谱$/);
+  if (match) return `pushed out ${match[1]} old ${match[1] === '1' ? 'game' : 'games'}`;
+
+  match = source.match(/^(\d+)\s*局没放进去$/);
+  if (match) return `${match[1]} left out`;
+
+  // 【AI军师】里带数字的话（见 ui/statsPanel.js）。
   match = source.match(/^每条开局线要满\s*(\d+)\s*盘才列出来。$/);
   if (match) return `Each opening line needs ${countLabel(match[1], 'game')} before it is listed.`;
 
-  match = source.match(/^电脑\s*(\d+)\s*·\s*讲解\s*(\d+)\s*·\s*在线\s*(\d+)$/);
-  if (match) return `Computer ${match[1]} · Two Players ${match[2]} · Online ${match[3]}`;
+  // 时限切片里折出去的尾巴：其他 N 种。
+  match = source.match(/^其他\s*(\d+)\s*种$/);
+  if (match) return countLabel(match[1], 'other time control');
 
   // 战术资料库的两行说明（见 ui/tacticsLibrary.js）：存盘摘要与列表行。
   // 开局名可能在开头（列表行，后面还跟着时间）也可能在结尾（存盘摘要），

@@ -803,9 +803,49 @@
         </button>
       </div>
       <div class="dialog-buttons">
+        <button class="btn btn-ghost" id="library-import-btn" type="button">导入棋谱</button>
+        <button class="btn btn-ghost hidden" id="library-undo-import-btn" type="button">撤销上次导入</button>
         <button class="btn btn-ghost" id="library-sync-btn" type="button">立即同步</button>
         <button class="btn btn-ghost" id="library-clear-btn" type="button">清空</button>
         <button class="btn btn-ghost" id="library-close-btn" type="button">关闭</button>
+      </div>
+    </dialog>
+
+    <!-- 上传棋谱（见 ui/libraryImport.js）。整份文件先经服务端逐局重放验收，
+         放不下的局不会悄悄丢 —— 额度账、会被挤掉的旧局都列在这里让人点头。 -->
+    <dialog class="dialog library-import-dialog" id="library-import-dialog" aria-labelledby="library-import-title">
+      <h2 class="dialog-title" id="library-import-title">导入棋谱文件</h2>
+      <p class="dialog-sub" id="library-import-sub">
+        选一个 PGN 文件（lichess、chess.com 导出的都行）。整份文件先验收：任何一局读不通都整份不导入。
+        入库后的棋谱会出现在棋谱库里，也会计入【AI军师】的统计。
+      </p>
+
+      <p class="library-import-status" id="library-import-status" role="status"></p>
+      <ul class="library-import-blockers hidden" id="library-import-blockers"></ul>
+
+      <div class="library-import-plan hidden" id="library-import-plan">
+        <p class="library-import-quota" id="library-import-quota"></p>
+        <ul class="library-import-list" id="library-import-evict"></ul>
+        <ul class="library-import-list" id="library-import-drop"></ul>
+        <label class="library-import-ack hidden" id="library-import-ack">
+          <input type="checkbox" id="library-import-ack-box" />
+          <span id="library-import-ack-text"></span>
+        </label>
+      </div>
+
+      <input hidden type="file" id="library-import-file"
+             accept=".pgn,.txt,application/x-chess-pgn,text/plain" />
+
+      <div class="dialog-buttons">
+        <button class="btn btn-primary btn-block" id="library-import-pick" type="button">选择 PGN 文件</button>
+        <button class="btn btn-primary btn-block hidden" id="library-import-confirm" type="button">导入</button>
+      </div>
+      <div class="dialog-buttons hidden" id="library-import-choices">
+        <button class="btn btn-ghost" id="library-import-delete-first" type="button">先删几局</button>
+        <button class="btn btn-ghost" id="library-import-smaller" type="button">少传一点</button>
+      </div>
+      <div class="dialog-buttons">
+        <button class="btn btn-ghost" id="library-import-close" type="button">取消</button>
       </div>
     </dialog>
 

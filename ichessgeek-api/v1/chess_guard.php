@@ -131,6 +131,16 @@ const CHESS_ERRORS = [
     'too_many_tactics' => ['战术资料库最多 ' . CHESS_TACTICS_MAX_ITEMS . ' 条，先删掉一些再存', 400],
     'no_such_tactic' => ['没找到这条战术资料', 404],
 
+    // 上传棋谱（#492）。一局坏就整批不动，并指出第几局第几步 —— 只说"有错"
+    // 等于没说。60 这个数跟 chess_library_import_core.php 的 CHESS_LIBRARY_IMPORT_MAX
+    // 和棋盘 library.js 的 MAX_GAMES 是同一个，三处一起改。
+    'too_many_games' => ['一次最多导入 60 局（棋谱库上限），这个文件局数太多了', 400],
+    'bad_batch' => ['这次导入的批次标识不对，请重新上传', 400],
+    'result_mismatch' => ['棋谱的结果和头部写的对不上，请检查文件', 400],
+    'replay' => ['棋谱里有走不通的走法，文件可能损坏或被改过', 422],
+    'quota' => ['棋谱库放不下这批棋，请按提示选择怎么腾位置', 409],
+    'plan_stale' => ['棋谱库刚有变化，请重新确认这批导入', 409],
+
     // 教练偏好（P3）。界面按 code + field 出句子，中文只当兜底。
     'bad_pref' => ['这些选项里有一项不对，请再检查一遍', 400],
     'long_note' => ['说明太长了，请缩到 ' . COACH_NOTE_MAX . ' 个字以内', 400],
@@ -305,7 +315,9 @@ function chess_schema($conn) {
         player_id INT NOT NULL,
         game_id VARCHAR(40) NOT NULL,
         finished_at BIGINT NOT NULL COMMENT '对局结束时间戳（毫秒）',
-        mode ENUM('computer', 'local', 'online') NOT NULL,
+        mode ENUM('computer', 'local', 'online') NULL COMMENT '这盘在平台上怎么下的；上传的棋谱不知道，存 NULL，来源看 origin',
+        origin ENUM('played', 'imported') NOT NULL DEFAULT 'played' COMMENT 'played=平台上下的，imported=上传的棋谱；统计按它分账',
+        import_batch VARCHAR(40) NULL COMMENT '上传批次标识，整批撤销用；played 为 NULL',
         level VARCHAR(12) NULL COMMENT '电脑难度，仅 mode=computer 时有',
         sans JSON NOT NULL COMMENT '走法列表',
         result ENUM('1-0', '0-1', '1/2-1/2', '*') NOT NULL,
@@ -340,8 +352,21 @@ function chess_schema($conn) {
         'mistakes' => 'SMALLINT UNSIGNED NULL',
         'inaccuracies' => 'SMALLINT UNSIGNED NULL',
         'player_color' => 'CHAR(1) NULL',
+        // DEFAULT 会把加列之前的老行一次性回填成 played，不需要另跑数据迁移
+        'origin' => "ENUM('played', 'imported') NOT NULL DEFAULT 'played'",
+        'import_batch' => 'VARCHAR(40) NULL',
     ] as $column => $definition) {
         chess_schema_column($conn, 'chess_library', $column, $definition);
+    }
+    // 老表的 mode 是 NOT NULL 的。上传的棋谱没有平台模式，必须让 NULL 进得去，
+    // 否则插入时会被 MySQL 默默塞成 'computer'，统计就会把上传棋算进电脑局。
+    $modeColumn = $conn->query("SHOW COLUMNS FROM chess_library LIKE 'mode'");
+    if ($modeColumn instanceof mysqli_result) {
+        $mode = $modeColumn->fetch_assoc();
+        if (strtoupper((string) ($mode['Null'] ?? '')) !== 'YES') {
+            $conn->query("ALTER TABLE chess_library MODIFY mode ENUM('computer', 'local', 'online') NULL"
+                . " COMMENT '这盘在平台上怎么下的；上传的棋谱不知道，存 NULL，来源看 origin'");
+        }
     }
     $conn->query("CREATE TABLE IF NOT EXISTS chess_library_tombstones (
         player_id INT NOT NULL,

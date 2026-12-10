@@ -11,6 +11,7 @@
  */
 
 import { LEVELS } from '../engine/ai.js';
+import { controlText } from '../game/clock.js';
 import {
   clearLibraryEverywhere,
   getLibrarySyncState,
@@ -43,17 +44,10 @@ function finishedAt(at) {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/**
- * The clock as minutes plus increment — 5+3, the way the picker writes it,
- * rather than the 300+3 seconds the TimeControl tag inside the file carries.
- */
-function controlText(control) {
-  if (!control) return '不限时';
-  return `${Math.round(control.initial / 60000)}+${Math.round(control.increment / 1000)}`;
-}
-
 /** Who the player was up against, as far as a row of six dozen can say it. */
 function opponentText(entry) {
+  // 上传进来的棋谱没有"这台设备上的你"，白黑两个名字就是全部。
+  if (entry.origin === 'imported') return `${entry.white} 对 ${entry.black}`;
   if (entry.mode === 'computer') {
     const label = LEVELS[entry.level]?.label;
     return label ? `电脑（${label}）` : '电脑';
@@ -66,7 +60,7 @@ function opponentText(entry) {
 function fillScore(score, entry) {
   score.append(document.createTextNode(RESULT[entry.result] ?? entry.result));
   score.append(document.createTextNode(' · '));
-  if (entry.mode === 'online' || entry.mode === 'class') {
+  if (entry.origin === 'imported' || entry.mode === 'online' || entry.mode === 'class') {
     score.append(userText(entry.white), document.createTextNode(' 对 '), userText(entry.black));
     return;
   }
@@ -74,7 +68,8 @@ function fillScore(score, entry) {
 }
 
 function metaLine(entry) {
-  return `${finishedAt(entry.at)} · ${entry.sans.length} 步 · ${controlText(entry.control)}`;
+  const source = entry.origin === 'imported' ? ' · 上传' : '';
+  return `${finishedAt(entry.at)} · ${entry.sans.length} 步 · ${controlText(entry.control)}${source}`;
 }
 
 /**

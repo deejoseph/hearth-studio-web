@@ -4469,6 +4469,79 @@ html[lang="en"] .coach-photo-cell.broken::after {
   }
 }
 
+/* 上传棋谱（见 ui/libraryImport.js）。状态行可能带换行的多条（哪几局读不通），
+   所以保留 pre-line；两个名单各自限高滚动，六十条旧局不能把按钮顶出屏幕。 */
+.library-import-dialog {
+  width: min(94vw, 560px);
+  text-align: left;
+}
+
+.library-import-dialog .dialog-title {
+  text-align: center;
+}
+
+.library-import-status {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-line;
+}
+
+.library-import-blockers,
+.library-import-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(32vh, 240px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.library-import-blockers:empty,
+.library-import-list:empty {
+  display: none;
+}
+
+.library-import-blockers li,
+.library-import-list li {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.library-import-blockers li:not(:last-child),
+.library-import-list li:not(:last-child) {
+  border-bottom: 1px solid var(--border);
+}
+
+.library-import-quota {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  /* 额度几行是 JS 用 \n 拼的：现在会挤掉几局、哪些、放不下几局，一行一条。 */
+  white-space: pre-line;
+}
+
+.library-import-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.library-import-ack input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
 /* ------------------------------------------------------------------ */
 /* AI军师（stats panel，见 ui/statsPanel.js）                            */
 /* ------------------------------------------------------------------ */
@@ -4600,6 +4673,18 @@ html[lang="en"] .coach-photo-cell.broken::after {
   color: var(--muted);
 }
 
+/* 一张图占一格：标题在上，基件自己量宽度。min-width: 0 免得图把版块撑出横滑。 */
+.stats-chart {
+  min-width: 0;
+  margin-top: 12px;
+}
+
+.stats-chart-title {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
 @media (min-width: 720px) {
   .dialog.stats-dialog {
     padding: 22px 24px;
@@ -4690,6 +4775,14 @@ html[lang="en"] .coach-photo-cell.broken::after {
   fill: var(--accent-tint);
 }
 
+/* 底色必须排在下面那些 .chart-swatch-<id> 前面：同权重时后写的赢。 */
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
 .chart-seg {
   fill: var(--accent);
 }
@@ -4712,6 +4805,68 @@ html[lang="en"] .coach-photo-cell.broken::after {
   background: var(--danger);
 }
 
+/* 按模式那三条（见 ui/statsPanel.js）：色只管分得开，词在图例里。 */
+.chart-seg-computer,
+.chart-swatch-computer {
+  fill: var(--accent);
+  background: var(--accent);
+}
+
+.chart-seg-local,
+.chart-swatch-local {
+  fill: var(--good);
+  background: var(--good);
+}
+
+.chart-seg-online,
+.chart-swatch-online {
+  fill: var(--mistake);
+  background: var(--mistake);
+}
+
+/* 时限切片按盘数排名分色，slot-0 是下得最多的那档；折出去的尾巴是 other。 */
+.chart-seg-slot-0,
+.chart-swatch-slot-0 {
+  fill: var(--accent);
+  background: var(--accent);
+}
+
+.chart-seg-slot-1,
+.chart-swatch-slot-1 {
+  fill: var(--good);
+  background: var(--good);
+}
+
+.chart-seg-slot-2,
+.chart-swatch-slot-2 {
+  fill: var(--mistake);
+  background: var(--mistake);
+}
+
+.chart-seg-slot-3,
+.chart-swatch-slot-3 {
+  fill: var(--inaccuracy);
+  background: var(--inaccuracy);
+}
+
+.chart-seg-slot-4,
+.chart-swatch-slot-4 {
+  fill: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+.chart-seg-slot-5,
+.chart-swatch-slot-5 {
+  fill: var(--danger);
+  background: var(--danger);
+}
+
+.chart-seg-other,
+.chart-swatch-other {
+  fill: var(--muted);
+  background: var(--muted);
+}
+
 .chart-legend {
   display: flex;
   flex-wrap: wrap;
@@ -4730,13 +4885,6 @@ html[lang="en"] .coach-photo-cell.broken::after {
 .chart-legend-value {
   color: var(--text);
   font-variant-numeric: tabular-nums;
-}
-
-.chart-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--accent);
 }
 
 .chart-swatch-self {
