@@ -21,6 +21,7 @@ function raw($overrides = []) {
         'mode' => 'computer',
         'result' => '1-0',
         'player_color' => 'w',
+        'origin' => 'played',
         'ply_count' => 20,
         'opening_eco' => null,
         'opening_name' => null,
@@ -30,11 +31,20 @@ function raw($overrides = []) {
         'inaccuracies' => null,
         'control_initial' => null,
         'control_increment' => null,
+        'opponent_rating' => null,
     ], $overrides);
 }
 
 function win($at, $color = 'w') { return raw(['finished_at' => $at, 'result' => '1-0', 'player_color' => $color]); }
 function loss($at, $color = 'w') { return raw(['finished_at' => $at, 'result' => '0-1', 'player_color' => $color]); }
+/** 上传来的棋谱：平台上没下过，mode 是 NULL，分析列也还没跑过。 */
+function uploaded($at, $overrides = []) {
+    return raw(array_merge([
+        'finished_at' => $at,
+        'origin' => 'imported',
+        'mode' => null,
+    ], $overrides));
+}
 
 $window7 = chess_stats_window(7, $now);
 $windowAll = chess_stats_window(0, $now);
@@ -65,6 +75,21 @@ $assert(chess_stats_row(raw(['control_initial' => '600000', 'control_increment' 
     === ['initial' => 600000, 'increment' => 0], 'row: mysqli 的字符串能转成整数，增量缺了当 0');
 $assert(chess_stats_row(raw(['control_initial' => 0, 'control_increment' => 3000]))['control'] === null, 'row: 没有初始时间就是不限时');
 $assert(chess_stats_row(raw(['control_initial' => 999999999]))['control'] === null, 'row: 越界的初始时间当没有，不当 0 分钟');
+$assert(chess_stats_row(raw(['origin' => 'imported']))['origin'] === 'imported', 'row: 上传来的棋谱认得出是上传');
+// 老行没有这一列，认不出的值一律当平台上下的 —— 分账三档因此永远对得上。
+$assert(chess_stats_row(raw(['origin' => 'upload']))['origin'] === 'played', 'row: 认不出的来源当平台上下的');
+
+$assert(chess_stats_in_origin('imported', CHESS_STATS_ORIGIN_PLAYED) === false, 'origin: 上传的行不进平台那一栏');
+$assert(chess_stats_in_origin(null, CHESS_STATS_ORIGIN_PLAYED) === true, 'origin: 老行没有这一列算平台上下的');
+$assert(chess_stats_in_origin('imported', CHESS_STATS_ORIGIN_ALL) === true, 'origin: 合起来那一档什么都收');
+$assert(chess_stats_no_games_reason(CHESS_STATS_ORIGIN_IMPORTED) === 'no_imported_games', 'origin: 上传那一栏没棋说成没传过棋谱');
+$assert(chess_stats_no_games_reason(CHESS_STATS_ORIGIN_PLAYED) === 'no_games', 'origin: 平台那一栏没棋还是原来那句');
+$assert(chess_stats_no_games_reason(CHESS_STATS_ORIGIN_ALL) === 'no_games', 'origin: 合起来没棋也是 no_games');
+$assert(in_array('imported_not_analyzed', CHESS_STATS_REASONS, true)
+    && in_array('no_opponent_ratings', CHESS_STATS_REASONS, true)
+    && in_array('no_imported_opponent_ratings', CHESS_STATS_REASONS, true)
+    && count(CHESS_STATS_REASONS) === 14,
+    'reasons: 码表里有上传与对手分的新码，一共 14 个');
 
 $assert(chess_stats_outcome(chess_stats_row(win(1))) === 'win', 'outcome: 执白赢 1-0');
 $assert(chess_stats_outcome(chess_stats_row(win(1, 'b'))) === 'loss', 'outcome: 白胜对我是输');
@@ -78,13 +103,20 @@ $assert(count($games) === 1 && $games[0]['at'] === $now - 3 * $day, 'games: 只�
 
 $empty = chess_stats_payload([], [], chess_stats_window_for(30, $now), 0, false);
 $assert($empty['signedIn'] === false, 'payload: 未登录也要回同一副形状');
+$assert(array_keys($empty['sources']) === ['played', 'imported', 'all'], 'payload: 三档来源都发，顺序固定');
 foreach (['totals', 'record', 'activity', 'quality', 'openings'] as $block) {
-    $assert($empty[$block]['ready'] === false && $empty[$block]['reason'] === 'no_games', "payload: 空库时 $block 报 no_games");
+    $assert($empty['sources']['all'][$block]['ready'] === false && $empty['sources']['all'][$block]['reason'] === 'no_games', "payload: 空库时 $block 报 no_games");
+    $assert($empty['sources']['played'][$block]['reason'] === 'no_games', "payload: 空库时平台那一栏的 $block 也是 no_games");
+    $assert($empty['sources']['imported'][$block]['reason'] === 'no_imported_games', "payload: 空库时上传那一栏的 $block 说没传过棋谱");
 }
-$assert($empty['quality']['trend']['reason'] === 'no_games', 'payload: 空库时准确率趋势也说 no_games');
-$assert($empty['ratings']['reason'] === 'no_rating_points', 'payload: 没记过分就说没记过');
-$assert($empty['record']['byControl'] === ['lines' => [], 'others' => 0, 'otherGames' => 0, 'games' => 0],
+$assert($empty['sources']['all']['quality']['trend']['reason'] === 'no_games', 'payload: 空库时准确率趋势也说 no_games');
+$assert($empty['sources']['all']['ratings']['reason'] === 'no_rating_points', 'payload: 没记过分就说没记过');
+$assert($empty['sources']['imported']['ratings']['reason'] === 'no_imported_rating_points', 'payload: 上传那一栏没棋谱，曲线说成没上传过等级分');
+$assert($empty['sources']['all']['record']['byControl'] === ['lines' => [], 'others' => 0, 'otherGames' => 0, 'games' => 0],
     'payload: 空库的时间控制切片也是同一副形状');
+foreach (['totals', 'record', 'activity', 'quality', 'openings', 'ratings'] as $block) {
+    $assert(!isset($empty[$block]), "payload: 顶层不再放 {$block}（谁拿顶层渲染谁就在混算）");
+}
 $wire = json_encode($empty);
 $assert(strpos($wire, 'rank') === false && strpos($wire, 'percentile') === false, 'payload: 不做假排名，字段里就不该出现');
 
@@ -103,6 +135,42 @@ $noColor = chess_stats_record(chess_stats_games([raw(['finished_at' => $now - $d
 $assert($noColor['ready'] === false && $noColor['reason'] === 'unknown_color', 'record: 只有旧存档时说 unknown_color');
 $drawless = chess_stats_record(chess_stats_games([raw(['finished_at' => $now - $day, 'result' => '*'])], $window7));
 $assert($drawless['reason'] === 'no_finished_games', 'record: 全是没下完的要说清楚');
+
+// #457：连胜从旧到新数。和棋、输棋都断；未收官和没定色没有结果，不续也不断。
+$streak = chess_stats_record(chess_stats_games([
+    win($now - $day), win($now - 2 * $day), loss($now - 3 * $day),
+    win($now - 4 * $day), win($now - 5 * $day), win($now - 6 * $day),
+    raw(['finished_at' => $now - 7 * $day, 'result' => '*']),
+    raw(['finished_at' => $now - 8 * $day, 'player_color' => null, 'result' => '1-0']),
+], $window7))['streak'];
+$assert($streak === ['best' => 3, 'current' => 2], 'streak: 最长三连胜、最近两连胜，无结果的对局不算断');
+$drawStreak = chess_stats_streak(chess_stats_games([
+    win($now - $day),
+    raw(['finished_at' => $now - 2 * $day, 'result' => '1/2-1/2']),
+    win($now - 3 * $day),
+], $window7));
+$assert($drawStreak === ['best' => 1, 'current' => 1], 'streak: 和棋把连胜打断');
+
+// #457：对手等级分按胜负拆开平均。只有三盘带分才达标；没有就是「没记录」，不是 0 分。
+$opponents = chess_stats_record(chess_stats_games([
+    uploaded($now - $day, ['opponent_rating' => 1500]),
+    uploaded($now - 2 * $day, ['opponent_rating' => 1700]),
+    uploaded($now - 3 * $day, ['result' => '0-1', 'opponent_rating' => 1200]),
+    uploaded($now - 4 * $day, ['opponent_rating' => null]),
+    uploaded($now - 5 * $day, ['opponent_rating' => 'abc']),
+], $window7), 'imported')['opponents'];
+$assert($opponents['ready'] === true && $opponents['games'] === 3, 'opponents: 三盘带对手分就够拆');
+$assert($opponents['byResult']['win'] === ['games' => 2, 'avg' => 1600], 'opponents: 胜局平均对手分');
+$assert($opponents['byResult']['draw'] === ['games' => 0, 'avg' => null], 'opponents: 没有和局就是 0 盘，不补均值');
+$assert($opponents['byResult']['loss'] === ['games' => 1, 'avg' => 1200], 'opponents: 负局平均对手分');
+$fewOpponents = chess_stats_record(chess_stats_games([uploaded($now - $day, ['opponent_rating' => 1400])], $window7), 'imported')['opponents'];
+$assert($fewOpponents['ready'] === false && $fewOpponents['reason'] === 'too_few_games', 'opponents: 一盘不冒充均值');
+$noneImported = chess_stats_record(chess_stats_games([uploaded($now - $day)], $window7), 'imported')['opponents'];
+$assert($noneImported['reason'] === 'no_imported_opponent_ratings', 'opponents: 上传那栏没读到 Elo 的说法');
+$nonePlayed = chess_stats_record(chess_stats_games([win($now - $day)], $window7), 'played')['opponents'];
+$assert($nonePlayed['reason'] === 'no_opponent_ratings', 'opponents: 平台那栏没记录对手分的说法');
+$assert(chess_stats_row(raw(['opponent_rating' => 99]))['opponentRating'] === null, 'row: 越界的对手分当没记录');
+$assert(chess_stats_row(raw(['opponent_rating' => '1650']))['opponentRating'] === 1650, 'row: 字符串数字也认');
 
 $controls = chess_stats_by_control(chess_stats_games([
     raw(['finished_at' => $now - $day, 'control_initial' => 300000, 'control_increment' => 0]),
@@ -158,6 +226,19 @@ $assert($quality['blunders'] === 2 && $quality['mistakes'] === 2 && $quality['in
 $assert($quality['errorsPer10'] === 0.9, 'quality: 每 10 手 7 个错着（只算复盘过的对局）');
 $assert($quality['plyAvg'] === 26.7, 'quality: 平均手数不算没回填的老对局');
 $assert($quality['trend']['ready'] === true && count($quality['trend']['points']) === 3, 'quality: 够 3 盘就出趋势');
+// 趋势点从旧到新：40 分那盘 1 个错着 / 20 手 = 0.5，60 分那盘 0，80 分那盘 6/40 = 1.5。
+$assert($quality['trend']['points'][0]['errorsPer10'] === 0.5
+    && $quality['trend']['points'][1]['errorsPer10'] === 0.0
+    && $quality['trend']['points'][2]['errorsPer10'] === 1.5, 'quality: 趋势点带每 10 手失误率');
+
+$errorsOnly = chess_stats_quality(chess_stats_games([
+    raw(['finished_at' => $now - $day, 'blunders' => 2, 'ply_count' => 10]),
+    raw(['finished_at' => $now - $day - 3600000, 'blunders' => 0, 'ply_count' => 10]),
+    raw(['finished_at' => $now - 2 * $day, 'inaccuracies' => 1, 'ply_count' => 20]),
+], $window7), $window7, 0);
+$assert($errorsOnly['trend']['ready'] === true, 'quality: 有复盘没准确率也能画错着趋势');
+$assert($errorsOnly['trend']['points'][1]['accuracy'] === null
+    && $errorsOnly['trend']['points'][1]['errorsPer10'] === 1.0, 'quality: 准确率缺了也不耽误失误率');
 
 $thin = chess_stats_quality(chess_stats_games([
     raw(['finished_at' => $now - $day, 'accuracy' => 80, 'blunders' => 0, 'mistakes' => 0, 'inaccuracies' => 0]),
@@ -204,6 +285,25 @@ $assert($curve['series'][0]['points'][0]['at'] === $now - 5 * $day, 'ratings: �
 $assert($curve['series'][0]['change'] === 100 && $curve['series'][0]['peak'] === 1300, 'ratings: 变化值 = 末点减首点');
 $assert($curve['peak'] === 1500, 'ratings: 历史最高跨来源取');
 
+// 两条线各归各的账：上传带来的点（origin=imported）不能悄悄改平台那一栏的曲线。
+$splitPoints = [
+    ['recorded_at' => $now - 3 * $day, 'rating' => 1200, 'source' => 'puzzle', 'origin' => 'played'],
+    ['recorded_at' => $now - 2 * $day, 'rating' => 1250, 'source' => 'puzzle', 'origin' => 'played'],
+    ['recorded_at' => $now - $day, 'rating' => 1500, 'source' => 'self', 'origin' => 'imported'],
+    ['recorded_at' => $now, 'rating' => 1550, 'source' => 'self', 'origin' => 'imported'],
+];
+$importedCurve = chess_stats_ratings($splitPoints, CHESS_STATS_ORIGIN_IMPORTED);
+$assert($importedCurve['ready'] === true && $importedCurve['points'] === 2, 'ratings: 上传那一栏只收上传带来的点');
+$assert(count($importedCurve['series']) === 1 && $importedCurve['series'][0]['source'] === 'self', 'ratings: 平台上的题库分不进上传那一栏');
+$assert($importedCurve['series'][0]['change'] === 50 && $importedCurve['peak'] === 1550, 'ratings: 上传那条线的变化值与最高分只按自己的点算');
+$playedCurve = chess_stats_ratings($splitPoints, CHESS_STATS_ORIGIN_PLAYED);
+$assert($playedCurve['points'] === 2 && $playedCurve['series'][0]['source'] === 'puzzle' && $playedCurve['peak'] === 1250,
+    'ratings: 平台那一栏的曲线不受上传影响');
+$assert(chess_stats_ratings($splitPoints, CHESS_STATS_ORIGIN_ALL)['points'] === 4, 'ratings: 合起来那一档两边的点都算');
+$assert(chess_stats_ratings($splitPoints, CHESS_STATS_ORIGIN_IMPORTED)['reason'] === null, 'ratings: 有点就不报空态');
+$assert(chess_stats_ratings([['recorded_at' => $now, 'rating' => 1500, 'source' => 'self', 'origin' => 'imported']],
+    CHESS_STATS_ORIGIN_PLAYED)['reason'] === 'no_rating_points', 'ratings: 平台那一栏没有上传来的点可画');
+
 $payload = chess_stats_payload(
     [win($now - $day, 'b'), win($now - 2 * $day, 'b')],
     [['recorded_at' => $now - $day, 'rating' => 1200, 'source' => 'puzzle'], ['recorded_at' => $now, 'rating' => 1260, 'source' => 'puzzle']],
@@ -213,11 +313,11 @@ $payload = chess_stats_payload(
 );
 $assert($payload['ok'] === true && $payload['signedIn'] === true, 'payload: 登录态写进响应');
 $assert($payload['range'] === 7 && $payload['tzOffsetMinutes'] === -120, 'payload: 回显用的范围与时区');
-$assert($payload['totals']['games'] === 2 && $payload['totals']['moves'] === 40, 'payload: 总量与手数');
-$assert($payload['totals']['truncated'] === false, 'payload: 没取满不说截断');
+$assert($payload['sources']['all']['totals']['games'] === 2 && $payload['sources']['all']['totals']['moves'] === 40, 'payload: 总量与手数');
+$assert($payload['sources']['all']['totals']['truncated'] === false, 'payload: 没取满不说截断');
 $assert($payload['thresholds']['trend'] === CHESS_STATS_TREND_MIN, 'payload: 阈值随响应下发，界面不写死');
-$assert($payload['ratings']['series'][0]['change'] === 60, 'payload: 等级分曲线进响应');
-$assert($payload['record']['byControl']['games'] === 2 && $payload['record']['byControl']['lines'][0]['control'] === null,
+$assert($payload['sources']['all']['ratings']['series'][0]['change'] === 60, 'payload: 等级分曲线进响应');
+$assert($payload['sources']['all']['record']['byControl']['games'] === 2 && $payload['sources']['all']['record']['byControl']['lines'][0]['control'] === null,
     'payload: 时间控制切片进响应，没记时限的对局算不限时');
 
 $many = [];
@@ -225,7 +325,65 @@ for ($i = 0; $i <= CHESS_STATS_GAME_LIMIT; $i++) {
     $many[] = win($now - $i);
 }
 $cut = chess_stats_payload($many, [], chess_stats_window_for(0, $now), 0, true);
-$assert($cut['totals']['truncated'] === true && $cut['totals']['games'] === CHESS_STATS_GAME_LIMIT, 'payload: 超过上限要标 truncated');
+$assert($cut['sources']['all']['totals']['truncated'] === true && $cut['sources']['all']['totals']['games'] === CHESS_STATS_GAME_LIMIT,
+    'payload: 超过上限要标 truncated');
+
+// ---- #493 的三种形状：只有上传行 / 平台+上传混合 / 上传但全未分析 ----
+$onlyImported = chess_stats_payload(
+    [uploaded($now - $day), uploaded($now - 2 * $day)],
+    [],
+    chess_stats_window_for(7, $now),
+    0,
+    true
+);
+$assert($onlyImported['sources']['played']['totals']['games'] === 0
+    && $onlyImported['sources']['played']['totals']['reason'] === 'no_games', 'sources: 只有上传行时平台那一栏是空的');
+$assert($onlyImported['sources']['imported']['totals']['games'] === 2, 'sources: 只有上传行时上传那一栏数得出 2 盘');
+$assert($onlyImported['sources']['all']['totals']['games'] === 2, 'sources: 合起来那一档照样是 2 盘');
+$assert($onlyImported['sources']['imported']['quality']['ready'] === false
+    && $onlyImported['sources']['imported']['quality']['reason'] === 'imported_not_analyzed',
+    'sources: 上传但没跑过分析 → imported_not_analyzed，不显示成 0 错着');
+$assert($onlyImported['sources']['imported']['quality']['trend']['reason'] === 'imported_not_analyzed',
+    'sources: 上传那一栏的准确率趋势也说同一句');
+$assert($onlyImported['sources']['played']['quality']['reason'] === 'no_games',
+    'sources: 平台那一栏没棋，不能跟着说成没复盘过');
+
+$mixed = chess_stats_payload(
+    [win($now - $day), win($now - 2 * $day), uploaded($now - 3 * $day), uploaded($now - 4 * $day), uploaded($now - 5 * $day)],
+    [],
+    chess_stats_window_for(7, $now),
+    0,
+    true
+);
+$assert($mixed['sources']['played']['totals']['games'] === 2 && $mixed['sources']['imported']['totals']['games'] === 3
+    && $mixed['sources']['all']['totals']['games'] === 5, 'sources: 混合时两档各数各的');
+foreach (['totals', 'record', 'activity', 'quality', 'openings'] as $block) {
+    $assert($mixed['sources']['played'][$block]['games'] + $mixed['sources']['imported'][$block]['games']
+        === $mixed['sources']['all'][$block]['games'], "sources: $block 两档加起来等于合起来那一档");
+}
+$assert($mixed['sources']['played']['quality']['reason'] === 'no_analyzed_games'
+    && $mixed['sources']['imported']['quality']['reason'] === 'imported_not_analyzed',
+    'sources: 混合时两栏的空态各说各的');
+$assert($mixed['sources']['imported']['record']['byMode'] === ['computer' => 0, 'local' => 0, 'online' => 0],
+    'sources: 上传的棋谱 mode 是 NULL，不进任何模式的账');
+
+$analyzedImport = chess_stats_payload(
+    [uploaded($now - $day, ['accuracy' => 70, 'blunders' => 1, 'mistakes' => 0, 'inaccuracies' => 0])],
+    [],
+    chess_stats_window_for(7, $now),
+    0,
+    true
+);
+$assert($analyzedImport['sources']['imported']['quality']['ready'] === true
+    && $analyzedImport['sources']['imported']['quality']['reason'] === null,
+    'sources: 上传的分析跑过之后不再报 imported_not_analyzed');
+
+// 响应里两档的曲线各带各的点：上传那一栏多出来的点不能渗进平台那一栏。
+$splitPayload = chess_stats_payload([win($now - $day)], $splitPoints, chess_stats_window_for(7, $now), 0, true);
+$assert($splitPayload['sources']['played']['ratings']['points'] === 2
+    && $splitPayload['sources']['imported']['ratings']['points'] === 2
+    && $splitPayload['sources']['all']['ratings']['points'] === 4,
+    'sources: 响应里三档的等级分曲线各带各的点');
 
 echo $failures ? "FAIL:\n  " . implode("\n  ", $failures) . "\n" : "OK: $checks stats checks\n";
 exit($failures ? 1 : 0);

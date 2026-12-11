@@ -4578,6 +4578,20 @@ html[lang="en"] .coach-photo-cell.broken::after {
   border-color: var(--accent);
 }
 
+/* 来源切换（#493）：默认分开看，合起来看是用户自己选的那一档。 */
+.stats-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.stats-source-btn.selected {
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+
 .stats-status {
   margin: 12px 0 0;
   font-size: 13px;
@@ -4592,8 +4606,28 @@ html[lang="en"] .coach-photo-cell.broken::after {
 
 .stats-blocks {
   display: grid;
-  gap: 12px;
+  gap: 14px;
   margin-top: 14px;
+}
+
+/* 每档来源一组：标题 + 一句「这一栏是什么」，下面才是它自己的版块。 */
+.stats-source-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.stats-source-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.stats-source-blocks {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
 }
 
 .stats-block {
@@ -4673,6 +4707,33 @@ html[lang="en"] .coach-photo-cell.broken::after {
   color: var(--muted);
 }
 
+/* 【批量分析】（见 ui/statsPanel.js）：交代 + 按钮，进度两行字，窄屏自动折行。 */
+.stats-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.stats-batch-line {
+  margin: 0;
+  flex-basis: 100%;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--accent-strong);
+}
+
+.stats-batch-note {
+  color: var(--muted);
+}
+
+.stats-batch-run {
+  flex-shrink: 0;
+}
+
 /* 一张图占一格：标题在上，基件自己量宽度。min-width: 0 免得图把版块撑出横滑。 */
 .stats-chart {
   min-width: 0;
@@ -4694,7 +4755,7 @@ html[lang="en"] .coach-photo-cell.broken::after {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .stats-blocks {
+  .stats-source-blocks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }

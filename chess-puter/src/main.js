@@ -100,6 +100,7 @@ import { mountCoachEnrollment } from './ui/coachEnrollment.js';
 import { mountCoachComplaint } from './ui/coachComplaint.js';
 import { mountCoachApp } from './ui/coachApp.js';
 import { analyzeGame, CLASSIFY_ANNOT, CLASSIFY_LABEL, markFor } from './game/review.js';
+import { BATCH_MOVETIME, buildReview, runBatch } from './game/reviewBatch.js';
 import { mountReviewPanel, mountReviewProgress } from './ui/reviewPanel.js';
 import { saveReviewProblems } from './game/tacticsStore.js';
 import { syncProgress } from './game/progressSync.js';
@@ -1351,6 +1352,9 @@ let analyzedFen = null;
 // Bumped whenever analysis stops, so a boot or a search already on its way
 // learns that the player has walked away from it.
 let analysisToken = 0;
+// 上传棋谱的整批复盘借的就是这台引擎（#494，见 runBatchAnalysis）。跑批期间
+// 棋盘分析让路、单局复盘拒绝、关【分析】也只收面板不拆引擎 —— 三处都看这个旗。
+let batchAnalyzing = false;
 
 /**
  * An engine may look at a game while it is still going only when nobody is
@@ -1392,6 +1396,8 @@ function setAnalysis(on) {
 }
 
 function closeEngine() {
+  // 批量复盘正借着这台引擎：这时关【分析】只收起面板，不把引擎从它脚下抽走。
+  if (batchAnalyzing) return;
   analysisToken++;
   if (engine) engine.dispose();
   // A boot that is still in progress has no controller to close yet, but it
@@ -1444,7 +1450,9 @@ window.addEventListener('chess-language-change', renderOpening);
 
 /** Called from renderAll, so the engine follows whatever the board shows. */
 function renderAnalysis(plies, position) {
-  if (!analyzing || !analysisAllowed()) return;
+  // 批量复盘在跑时不让棋盘插队：同一台引擎一次只服一个请求，插进来会把
+  // 整批的那一手顶掉（superseded）。跑完由 runBatchAnalysis 补上当前局面。
+  if (!analyzing || !analysisAllowed() || batchAnalyzing) return;
   analyzePosition(plies, position);
 }
 
@@ -1592,11 +1600,13 @@ function canReview() {
 
 /** 更新复盘按钮状态。 */
 function updateReviewButton() {
-  const enabled = canReview() && !reviewAnalyzing;
+  const enabled = canReview() && !reviewAnalyzing && !batchAnalyzing;
   els.reviewGameBtn.disabled = !enabled;
-  els.reviewGameBtn.title = enabled
-    ? '用 Stockfish 逐手分析这盘棋'
-    : (game.history().length === 0 ? '先走几步棋，或导入一局棋谱，才能复盘' : '在线对弈中不能复盘');
+  els.reviewGameBtn.title = batchAnalyzing
+    ? '批量分析正在跑，等它算完'
+    : enabled
+      ? '用 Stockfish 逐手分析这盘棋'
+      : (game.history().length === 0 ? '先走几步棋，或导入一局棋谱，才能复盘' : '在线对弈中不能复盘');
 }
 
 /** 复盘报告开着时按钮变蓝 —— 面板里点了「收起」也回灰。 */
@@ -1620,6 +1630,10 @@ function setReviewReportOpen(open) {
 /** 开始复盘分析。 */
 async function startReview() {
   if (reviewAnalyzing || !canReview()) return;
+  if (batchAnalyzing) {
+    showToast(translateText('批量分析正在跑，等它算完再单局复盘。'));
+    return;
+  }
   if (!requirePlayAccess()) return;
 
   reviewAnalyzing = true;
@@ -1678,6 +1692,71 @@ async function startReview() {
   } finally {
     reviewAnalyzing = false;
     updateReviewButton();
+  }
+}
+
+/**
+ * 上传棋谱的整批复盘（#494，见 game/reviewBatch.js、ui/statsPanel.js）。
+ * 一次算一局、算完就落库：中途关面板、断网或刷新都不丢已算完的局 ——
+ * 再点一次时候选从棋谱库现算，只有还缺复盘表的行才会接着跑。
+ * 和棋盘分析、单局复盘共用一台引擎，所以三件事互斥（batchAnalyzing）。
+ */
+async function runBatchAnalysis({ entries, onProgress, shouldStop }) {
+  if (batchAnalyzing) return { error: true };
+  if (reviewAnalyzing) {
+    showToast(translateText('单局复盘正在算，等它算完再批量分析。'));
+    return { error: true };
+  }
+  if (!requirePlayAccess()) return { error: true };
+
+  batchAnalyzing = true;
+  updateReviewButton();
+  try {
+    let controller;
+    try {
+      controller = await ensureEngine(analysisToken, (note) => onProgress?.({ type: 'note', text: note }));
+    } catch {
+      showToast(translateText('分析引擎没能加载 —— 这次批量分析没有跑，稍后再试。'));
+      return { error: true };
+    }
+
+    const result = await runBatch({
+      entries,
+      analyzeOne: (entry, onPly) => buildReview(entry, controller, {
+        movetime: BATCH_MOVETIME,
+        onProgress: ({ current, total }) => onPly(current, total),
+      }),
+      save: (entry, review) => {
+        // 跑的这段里这局可能被删了：只在库里还在的时候把复盘贴回去。
+        const current = loadLibrary().find((item) => item.id === entry.id);
+        if (!current) return;
+        const saved = addEntry({ ...current, review }).find((item) => item.id === entry.id);
+        if (saved) void pushToServer(saved);
+      },
+      onProgress,
+      shouldStop,
+    });
+
+    if (result.stopped) {
+      showToast(translateText(`已停下：算完 ${result.done} 局，剩下的再点一次接着算。`));
+    } else if (result.failed > 0) {
+      showToast(translateText(`批量分析结束：${result.done} 局算完，${result.failed} 局没算成，已跳过。`));
+    } else {
+      showToast(translateText(`批量分析结束：${result.done} 局算完。`));
+    }
+    libraryPanel.refresh();
+    return result;
+  } finally {
+    batchAnalyzing = false;
+    updateReviewButton();
+    if (analyzing && analysisAllowed()) {
+      // 跑批期间棋盘分析让了路：清掉「算过的局面」让 renderAll 重新问当前局面。
+      analyzedFen = null;
+      renderAll();
+    } else {
+      // 没人再用这台引擎：收掉，别让一次性的批量分析白占着内存。
+      closeEngine();
+    }
   }
 }
 
@@ -5732,6 +5811,8 @@ statsPanel = mountStatsPanel({
   // 战术资料库那一块挂在面板里、但不在 statsPanel 管的容器内，面板一开
   // 由这里把它刷一遍（见 ui/tacticsLibrary.js 的 sync）。
   onOpen: () => tacticsLibrary?.sync(),
+  // #494：上传棋谱的整批复盘，引擎与落盘都在这一侧（见 runBatchAnalysis）。
+  runBatchAnalysis,
 });
 
 /**

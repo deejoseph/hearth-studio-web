@@ -86,6 +86,11 @@ export function buildImportGames(games, options = {}) {
     const black = typeof game.black === 'string' && game.black ? game.black : '?';
     if (white.length > NAME_LIMIT || black.length > NAME_LIMIT) return null;
 
+    // 表头里的等级分只原样带过去：服务端按它推断出的我方颜色再决定哪个是我的、
+    // 哪个是对手的，客户端不替它分边。认不出的值一律给 null，不补 0。
+    const whiteElo = Number.isInteger(game.whiteElo) && game.whiteElo > 0 ? game.whiteElo : null;
+    const blackElo = Number.isInteger(game.blackElo) && game.blackElo > 0 ? game.blackElo : null;
+
     out.push({
       v: 2,
       origin: 'imported',
@@ -99,6 +104,8 @@ export function buildImportGames(games, options = {}) {
       headerResult,
       white,
       black,
+      whiteElo,
+      blackElo,
       control,
       termination: result === '*' ? 'unterminated' : 'normal',
       startFen: game.startFen ?? null,

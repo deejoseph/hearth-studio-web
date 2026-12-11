@@ -767,6 +767,9 @@
         <button class="btn btn-ghost btn-sm" id="stats-close" type="button">关闭</button>
       </div>
       <div class="stats-ranges" id="stats-ranges" role="group" aria-label="时间范围"></div>
+      <!-- 来源分账（#493）：默认分开看 —— 平台上下的棋和上传的棋谱是两本账，
+           合起来是用户自己选的第三档。按钮由 ui/statsPanel.js 建。 -->
+      <div class="stats-sources" id="stats-sources" role="group" aria-label="看哪一边的棋"></div>
       <p class="stats-status" id="stats-status" role="status" hidden></p>
       <div class="stats-blocks" id="stats-blocks"></div>
       <!-- 战术资料库：AI军师的另一本账。上面是打出来的成绩，这里是想练成的方向 ——
@@ -830,6 +833,11 @@
         <label class="library-import-ack hidden" id="library-import-ack">
           <input type="checkbox" id="library-import-ack-box" />
           <span id="library-import-ack-text"></span>
+        </label>
+        <!-- 等级分是用户明确勾了才写（#493）：不勾就一个点都不进曲线。 -->
+        <label class="library-import-ack hidden" id="library-import-ratings">
+          <input type="checkbox" id="library-import-ratings-box" />
+          <span id="library-import-ratings-text">把等级分记进曲线：文件里你的等级分会记进【AI军师】的等级分曲线；对手的等级分另存一栏，不动你在这个网站上的曲线。</span>
         </label>
       </div>
 

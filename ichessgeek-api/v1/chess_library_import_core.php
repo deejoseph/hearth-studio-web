@@ -168,15 +168,44 @@ function chess_import_color($white, $black, $nickname) {
 }
 
 /**
+ * PGN 头里的等级分：只认 100–3000 的整数。认不出就是 null —— 不补 0、不补 400
+ * （12-03 摘掉初始 400 就是同一个理由），也不夹到边界上假装读懂了。
+ * 界限跟 chess_rating_point()、统计端那边是同一套。
+ */
+function chess_import_elo($value) {
+    if (!is_int($value) || $value < 100 || $value > 3000) {
+        return null;
+    }
+    return $value;
+}
+
+/**
+ * 表头两个等级分 → 「我的」和「对手的」。
+ *
+ * 只有认得出我执哪边才分得清；认不出就两个都留空 —— 猜错会把对手分记成我的分，
+ * 那比没有数更糟（战绩那一栏也是同一个口径）。
+ */
+function chess_import_ratings($whiteElo, $blackElo, $color) {
+    if ($color !== 'w' && $color !== 'b') {
+        return ['own' => null, 'opponent' => null];
+    }
+    return [
+        'own' => chess_import_elo($color === 'w' ? $whiteElo : $blackElo),
+        'opponent' => chess_import_elo($color === 'w' ? $blackElo : $whiteElo),
+    ];
+}
+
+/**
  * 上传的一局 → 规范存档。
  *
  * 返回：
- *   ['game' => 规范 v2 存档, 'batch' => 批次号]  验收通过
+ *   ['game' => 规范 v2 存档, 'batch' => 批次号, 'ratings' => ['own'=>, 'opponent'=>]]  验收通过
  *   ['error' => ['code'=>'result_mismatch'|'replay', 'ply'=>?, ...]]  走法/结果不过关
  *   null                                        请求形状不对（bad_body）
  *
  * 服务器说了算的字段都在这里钉死：origin=imported、mode/level=null、
  * sans 换成重放后的规范写法、color 只按表头推——客户端塞什么都不认。
+ * 等级分同理：只按表头里那两个数和我执哪边推，不采信客户端报的口径。
  */
 function chess_library_import_game($body, $nickname) {
     if (!is_array($body) || ($body['origin'] ?? null) !== 'imported' || ($body['mode'] ?? null) !== null) {
@@ -213,12 +242,14 @@ function chess_library_import_game($body, $nickname) {
     $body['v'] = 2;
     $body['sans'] = $replay['sans'];
     $body['color'] = chess_import_color($body['white'] ?? null, $body['black'] ?? null, $nickname);
-    unset($body['headerResult']);
+    $ratings = chess_import_ratings($body['whiteElo'] ?? null, $body['blackElo'] ?? null, $body['color']);
+    // 等级分不进存档 payload：它只是表头里的两个数，存成列就够（统计端按列读）。
+    unset($body['headerResult'], $body['whiteElo'], $body['blackElo']);
     $game = chess_library_validate($body);
     if ($game === null) {
         return null;
     }
-    return ['game' => $game, 'batch' => $batch];
+    return ['game' => $game, 'batch' => $batch, 'ratings' => $ratings];
 }
 
 /**

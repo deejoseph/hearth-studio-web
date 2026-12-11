@@ -2,6 +2,7 @@
 require_once __DIR__ . '/chess_guard.php';
 require_once __DIR__ . '/chess_library_core.php';
 require_once __DIR__ . '/chess_library_import_core.php';
+require_once __DIR__ . '/chess_rating_core.php';
 
 // 上传棋谱的入库通道。三个动作：
 //   plan   —— 验收全部对局 + 算额度账（会挤掉哪几局、哪几局放不下），不写库
@@ -47,6 +48,20 @@ if ($action === 'undo') {
         $maxRevision = max($maxRevision, (int) $row['revision']);
     }
     $stmt->close();
+    // 等级分点跟着批次走：棋谱撤了，那些点也该一起走，不然曲线里会留着
+    // 一批已经不存在的对局带来的分数。
+    $dropPoints = $conn->prepare('DELETE FROM chess_rating_history WHERE player_id = ? AND import_batch = ?');
+    if (!$dropPoints) {
+        $conn->rollback();
+        chess_err('service');
+    }
+    $dropPoints->bind_param('is', $playerId, $undoBatch);
+    if (!$dropPoints->execute()) {
+        $dropPoints->close();
+        $conn->rollback();
+        chess_err('server');
+    }
+    $dropPoints->close();
     if (!$ids) {
         // 重试/重复点撤销都走这里：已经没了就是撤干净了
         $conn->commit();
@@ -107,6 +122,7 @@ $nickname = (string) ($player['nickname'] ?? '');
 
 // 先整批验收，一局不过就整批不动：宁可让用户重挑文件，也不存半批进去。
 $canonical = [];
+$ratings = [];
 $batch = null;
 foreach ($games as $index => $raw) {
     $checked = chess_library_import_game($raw, $nickname);
@@ -128,6 +144,7 @@ foreach ($games as $index => $raw) {
         chess_err('bad_batch', ['game' => $index + 1]);
     }
     $canonical[] = $checked['game'];
+    $ratings[$checked['game']['id']] = $checked['ratings'];
 }
 
 $incoming = [];
@@ -182,6 +199,9 @@ foreach ($confirmed as $id) {
     $confirmedIds[$id] = true;
 }
 $dropOld = ($body['dropOld'] ?? false) === true;
+// 等级分点要用户明确点头才写：这一栏是「我在别的平台上的等级分」，写进去会
+// 出现在等级分曲线的上传那一栏里，不该是谁传个文件就悄悄发生的事。
+$recordRatings = ($body['recordRatings'] ?? false) === true;
 
 $conn->begin_transaction();
 $rows = chess_import_rows($conn, $playerId, true);
@@ -240,14 +260,27 @@ $dropIds = [];
 foreach ($plan['drop'] as $drop) {
     $dropIds[$drop['id']] = true;
 }
-$insert = $conn->prepare('INSERT INTO chess_library (player_id, game_id, finished_at, mode, level, sans, result, white_name, black_name, control_initial, control_increment, termination, payload, revision, ply_count, opening_eco, opening_name, accuracy, blunders, mistakes, inaccuracies, player_color, origin, import_batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE finished_at=VALUES(finished_at), mode=VALUES(mode), level=VALUES(level), sans=VALUES(sans), result=VALUES(result), white_name=VALUES(white_name), black_name=VALUES(black_name), control_initial=VALUES(control_initial), control_increment=VALUES(control_increment), termination=VALUES(termination), payload=VALUES(payload), revision=VALUES(revision), ply_count=VALUES(ply_count), opening_eco=VALUES(opening_eco), opening_name=VALUES(opening_name), accuracy=VALUES(accuracy), blunders=VALUES(blunders), mistakes=VALUES(mistakes), inaccuracies=VALUES(inaccuracies), player_color=VALUES(player_color), origin=VALUES(origin), import_batch=VALUES(import_batch)');
+$insert = $conn->prepare('INSERT INTO chess_library (player_id, game_id, finished_at, mode, level, sans, result, white_name, black_name, control_initial, control_increment, termination, payload, revision, ply_count, opening_eco, opening_name, accuracy, blunders, mistakes, inaccuracies, player_color, origin, import_batch, opponent_rating) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE finished_at=VALUES(finished_at), mode=VALUES(mode), level=VALUES(level), sans=VALUES(sans), result=VALUES(result), white_name=VALUES(white_name), black_name=VALUES(black_name), control_initial=VALUES(control_initial), control_increment=VALUES(control_increment), termination=VALUES(termination), payload=VALUES(payload), revision=VALUES(revision), ply_count=VALUES(ply_count), opening_eco=VALUES(opening_eco), opening_name=VALUES(opening_name), accuracy=VALUES(accuracy), blunders=VALUES(blunders), mistakes=VALUES(mistakes), inaccuracies=VALUES(inaccuracies), player_color=VALUES(player_color), origin=VALUES(origin), import_batch=VALUES(import_batch), opponent_rating=VALUES(opponent_rating)');
 if (!$insert) {
     $conn->rollback();
     chess_err('service');
 }
+// 等级分点不走 chess_rating_record()：那条路是给进度同步用的（同一个来源的
+// 末点没变、或时刻更旧就不写），而上传的棋谱是按文件里的历史时刻补点，
+// 顺着那条规则大部分点都会被丢掉。
+$ratingStmt = null;
+if ($recordRatings) {
+    $ratingStmt = $conn->prepare('INSERT INTO chess_rating_history (player_id, recorded_at, rating, source, origin, import_batch)'
+        . ' VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE rating=VALUES(rating), origin=VALUES(origin), import_batch=VALUES(import_batch)');
+    if (!$ratingStmt) {
+        $conn->rollback();
+        chess_err('service');
+    }
+}
 $imported = 0;
 $already = 0;
 $skipped = 0;
+$points = 0;
 foreach ($canonical as $game) {
     if (isset($dropIds[$game['id']])) {
         $skipped++;
@@ -263,8 +296,9 @@ foreach ($canonical as $game) {
     $controlInitial = $game['control'][0] ?? null;
     $controlIncrement = $game['control'][1] ?? null;
     $stats = chess_library_stats($game);
+    $opponent = $ratings[$game['id']]['opponent'] ?? null;
     $insert->bind_param(
-        'isissssssiissiissiiiisss',
+        'isissssssiissiissiiiisssi',
         $playerId,
         $game['id'],
         $game['at'],
@@ -288,16 +322,39 @@ foreach ($canonical as $game) {
         $stats['inaccuracies'],
         $game['color'],
         'imported',
-        $batch
+        $batch,
+        $opponent
     );
     if (!$insert->execute()) {
         $insert->close();
+        if ($ratingStmt) {
+            $ratingStmt->close();
+        }
         $conn->rollback();
         chess_err('server');
     }
     $imported++;
+    if ($ratingStmt === null) {
+        continue;
+    }
+    // 只记「我在那个平台上的等级分」；对手分进 opponent_rating 列，不进曲线。
+    $point = chess_rating_point($game['at'], $ratings[$game['id']]['own'] ?? null, 'self');
+    if ($point === null) {
+        continue;
+    }
+    $ratingStmt->bind_param('iiisss', $playerId, $point['at'], $point['rating'], $point['source'], 'imported', $batch);
+    if (!$ratingStmt->execute()) {
+        $insert->close();
+        $ratingStmt->close();
+        $conn->rollback();
+        chess_err('server');
+    }
+    $points++;
 }
 $insert->close();
+if ($ratingStmt) {
+    $ratingStmt->close();
+}
 $conn->commit();
 chess_json([
     'ok' => true,
@@ -306,6 +363,7 @@ chess_json([
     'already' => $already,
     'evicted' => $evicted,
     'skipped' => $skipped,
+    'ratings' => $points,
     'revision' => $revision,
 ]);
 

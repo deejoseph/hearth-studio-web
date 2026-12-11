@@ -67,6 +67,11 @@ function listRow(text) {
   return li;
 }
 
+/** 这局带不带等级分标签 —— 整批都没有的话那条勾选项不出现（勾了也无从可写）。 */
+function hasElo(game) {
+  return Number.isInteger(game?.whiteElo) || Number.isInteger(game?.blackElo);
+}
+
 /**
  * @param {{
  *   showToast(text: string): void,
@@ -90,6 +95,8 @@ export function mountLibraryImport({ showToast, askConfirm, player = () => null,
     ack: $('library-import-ack'),
     ackBox: $('library-import-ack-box'),
     ackText: $('library-import-ack-text'),
+    ratings: $('library-import-ratings'),
+    ratingsBox: $('library-import-ratings-box'),
     file: $('library-import-file'),
     pick: $('library-import-pick'),
     confirm: $('library-import-confirm'),
@@ -180,6 +187,10 @@ export function mountLibraryImport({ showToast, askConfirm, player = () => null,
     el.evict.replaceChildren();
     el.drop.replaceChildren();
     el.ackBox.checked = false;
+    // 等级分只有用户点头才写：每批新账都从「不勾」开始，文件里压根没有等级分
+    // 标签时这一条干脆不出现（勾了也无从可写）。
+    el.ratingsBox.checked = false;
+    el.ratings.classList.toggle('hidden', !built.games.some(hasElo));
 
     const fresh = Math.max(0, plan.incoming - plan.already);
     const fitFresh = Math.max(0, fresh - plan.drop.length);
@@ -301,6 +312,8 @@ export function mountLibraryImport({ showToast, askConfirm, player = () => null,
       batch,
       evict: plan.evict.map((row) => row.gameId),
       dropOld: plan.drop.length > 0 ? el.ackBox.checked : false,
+      // 不勾就不写：服务端只在 true 时才落等级分点，平台那条曲线因此一点不动。
+      recordRatings: el.ratingsBox.checked === true,
     });
     if (token !== run) return;
     if (!reply.ok) {

@@ -22,13 +22,21 @@ export function planImport(games, options = {}) {
 }
 
 /**
- * @param {{ games: object[], batch: string, evict?: string[], dropOld?: boolean }} request
+ * @param {{ games: object[], batch: string, evict?: string[], dropOld?: boolean, recordRatings?: boolean }} request
  *   evict 是用户确认过的挤掉名单（服务端要求一字不差）；dropOld=true 表示
- *   用户明知道且同意"放不下的那几局"这次不传。
+ *   用户明知道且同意"放不下的那几局"这次不传。recordRatings=true 才是用户
+ *   勾了"把等级分记进曲线" —— 不勾就一个点都不写，平台那条曲线不受影响。
  */
-export function commitImport({ games, batch, evict = [], dropOld = false }, options = {}) {
+export function commitImport({ games, batch, evict = [], dropOld = false, recordRatings = false }, options = {}) {
   return call('chess_library_import.php', {
-    body: { action: 'commit', batch, games, evict, dropOld },
+    body: {
+      action: 'commit',
+      batch,
+      games,
+      evict,
+      dropOld,
+      recordRatings: recordRatings === true,
+    },
     fetchImpl: options.fetchImpl,
     timeoutMs: options.timeoutMs ?? COMMIT_TIMEOUT_MS,
   });

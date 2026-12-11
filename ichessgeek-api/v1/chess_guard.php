@@ -334,6 +334,7 @@ function chess_schema($conn) {
         mistakes SMALLINT UNSIGNED NULL,
         inaccuracies SMALLINT UNSIGNED NULL,
         player_color CHAR(1) NULL COMMENT '本设备执的颜色 w/b，讲解与课堂为 NULL',
+        opponent_rating SMALLINT UNSIGNED NULL COMMENT '对手等级分：只有上传的棋谱从 PGN 头里读得到，平台上下的棋为 NULL',
         payload JSON NULL COMMENT 'v2 无损存档：起始 FEN、支线、复盘与版本',
         revision BIGINT NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -355,6 +356,7 @@ function chess_schema($conn) {
         // DEFAULT 会把加列之前的老行一次性回填成 played，不需要另跑数据迁移
         'origin' => "ENUM('played', 'imported') NOT NULL DEFAULT 'played'",
         'import_batch' => 'VARCHAR(40) NULL',
+        'opponent_rating' => 'SMALLINT UNSIGNED NULL',
     ] as $column => $definition) {
         chess_schema_column($conn, 'chess_library', $column, $definition);
     }
@@ -418,12 +420,22 @@ function chess_schema($conn) {
         recorded_at BIGINT NOT NULL COMMENT '记录时刻（毫秒）',
         rating SMALLINT UNSIGNED NOT NULL,
         source VARCHAR(16) NOT NULL COMMENT 'puzzle 题库分 / self 自报 / coach 教练录入',
+        origin ENUM('played', 'imported') NOT NULL DEFAULT 'played' COMMENT '这个点来自平台上下的棋还是上传的棋谱；统计按它分账',
+        import_batch VARCHAR(40) NULL COMMENT '上传批次标识，整批撤销时跟着删；平台上的点为 NULL',
         note VARCHAR(60) NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY uq_player_source_time (player_id, source, recorded_at),
         INDEX idx_player_recorded (player_id, recorded_at DESC),
         FOREIGN KEY (player_id) REFERENCES chess_players(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // 上传棋谱带来的等级分点要跟平台上的分开摆（只在「上传」那一栏出现），
+    // 整批撤销时也要跟着删 —— 靠这两列认人。
+    foreach ([
+        'origin' => "ENUM('played', 'imported') NOT NULL DEFAULT 'played'",
+        'import_batch' => 'VARCHAR(40) NULL',
+    ] as $column => $definition) {
+        chess_schema_column($conn, 'chess_rating_history', $column, $definition);
+    }
     $ready = true;
 }
 

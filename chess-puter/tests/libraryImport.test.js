@@ -196,6 +196,21 @@ describe('buildImportGames', () => {
     expect(buildImportGames([record({ white: 'x'.repeat(121) })], { batch, now: NOW })).toBeNull();
   });
 
+  it('等级分标签原样带过去；认不出的值给 null，不补 0', () => {
+    const [rated] = buildImportGames([record({ whiteElo: 1500, blackElo: 1650 })], { batch, now: NOW }).games;
+    expect(rated.whiteElo).toBe(1500);
+    expect(rated.blackElo).toBe(1650);
+
+    const [unrated] = buildImportGames([record()], { batch, now: NOW }).games;
+    expect(unrated.whiteElo).toBeNull();
+    expect(unrated.blackElo).toBeNull();
+
+    // 哪个是我的、哪个是对手的由服务端按它推断出的我方颜色分边，这层不替它分。
+    const [junk] = buildImportGames([record({ whiteElo: '1500', blackElo: 0 })], { batch, now: NOW }).games;
+    expect(junk.whiteElo).toBeNull();
+    expect(junk.blackElo).toBeNull();
+  });
+
   it('批次号不合法或没有局时整体作废', () => {
     expect(buildImportGames([record()], { batch: 'BAD BATCH', now: NOW })).toBeNull();
     expect(buildImportGames([], { batch, now: NOW })).toBeNull();
@@ -252,5 +267,33 @@ describe('parseUploadGames：整条链的入口形状', () => {
 1. e4 Qh9 e5`);
     expect(game.rejected).toEqual([{ ply: 1, token: 'Qh9' }]);
     expect(importBlockers([game])).toHaveLength(1);
+  });
+
+  it('等级分标签读成整数；没写或写坏的一律 null（不补 0、不补 400）', () => {
+    const [rated] = parseUploadGames(`[White "A"]
+[Black "B"]
+[WhiteElo "1500"]
+[BlackElo "1650"]
+[Result "1-0"]
+
+1. e4 e5 1-0`);
+    expect(rated.whiteElo).toBe(1500);
+    expect(rated.blackElo).toBe(1650);
+
+    const [bare] = parseUploadGames(`[White "A"]
+[Black "B"]
+
+1. e4 e5`);
+    expect(bare.whiteElo).toBeNull();
+    expect(bare.blackElo).toBeNull();
+
+    const [junk] = parseUploadGames(`[White "A"]
+[Black "B"]
+[WhiteElo "?"]
+[BlackElo "1500.5"]
+
+1. e4 e5`);
+    expect(junk.whiteElo).toBeNull();
+    expect(junk.blackElo).toBeNull();
   });
 });

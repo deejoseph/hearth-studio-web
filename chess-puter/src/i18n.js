@@ -189,6 +189,40 @@ function renderPattern(source) {
   match = source.match(/^其他\s*(\d+)\s*种$/);
   if (match) return countLabel(match[1], 'other time control');
 
+  // 对手等级分那三行行尾的盘数：N 盘（见 ui/statsPanel.js）。
+  match = source.match(/^(\d+)\s*盘$/);
+  if (match) return countLabel(match[1], 'game');
+
+  // 上传棋谱的批量分析（见 ui/statsPanel.js）：交底、按钮和逐局进度。
+  match = source.match(/^棋谱库里还有\s*(\d+)\s*局上传的棋谱没分析过，整批算完大约要\s*(\d+)\s*分钟。$/);
+  if (match) {
+    return `The library still has ${countLabel(match[1], 'imported game')} without analysis; the whole batch takes about ${match[2]} min.`;
+  }
+
+  match = source.match(/^批量分析这\s*(\d+)\s*局$/);
+  if (match) return match[1] === '1' ? 'Analyze this game' : `Analyze these ${match[1]} games`;
+
+  match = source.match(/^正在分析第\s*(\d+)\s*\/\s*(\d+)\s*局：$/);
+  if (match) return `Analyzing game ${match[1]} of ${match[2]}:`;
+
+  match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*手\s*·\s*已用\s*(\d+)\s*分钟$/);
+  if (match) return `Move ${match[1]} of ${match[2]} · ${match[3]} min elapsed`;
+
+  match = source.match(/^第\s*(\d+)\s*\/\s*(\d+)\s*手$/);
+  if (match) return `Move ${match[1]} of ${match[2]}`;
+
+  // 批量分析的收尾话（见 main.js 的 runBatchAnalysis）。
+  match = source.match(/^已停下：算完\s*(\d+)\s*局，剩下的再点一次接着算。$/);
+  if (match) return `Stopped: ${countLabel(match[1], 'game')} completed; click again to continue with the rest.`;
+
+  match = source.match(/^批量分析结束：(\d+)\s*局算完，(\d+)\s*局没算成，已跳过。$/);
+  if (match) {
+    return `Batch analysis finished: ${countLabel(match[1], 'game')} completed, ${countLabel(match[2], 'game')} failed and skipped.`;
+  }
+
+  match = source.match(/^批量分析结束：(\d+)\s*局算完。$/);
+  if (match) return `Batch analysis finished: ${countLabel(match[1], 'game')} completed.`;
+
   // 战术资料库的两行说明（见 ui/tacticsLibrary.js）：存盘摘要与列表行。
   // 开局名可能在开头（列表行，后面还跟着时间）也可能在结尾（存盘摘要），
   // 中间是「主线 N 手 [· 支线 M 条]」或一整块没有主线的局面。

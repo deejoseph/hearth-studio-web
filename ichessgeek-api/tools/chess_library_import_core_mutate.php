@@ -1,19 +1,20 @@
 <?php
 /**
- * 反向验证：故意把上传规则层改坏十三处，看测试能不能各抓到一类问题。
+ * 反向验证：故意把上传规则层改坏十七处，看测试能不能各抓到一类问题。
  *
  *   D:/tmp/php81/php.exe tools/chess_library_import_core_mutate.php   （约 10 秒）
  *
- * 和 chess_room_core_mutate.php 同一个道理：73 条断言全绿既可能说明规则层对，
+ * 和 chess_room_core_mutate.php 同一个道理：断言全绿既可能说明规则层对，
  * 也可能说明测试压根没在看。每处变异只改一行，改的就是导入链上一条独立规则
  * （剥注解、易位方向、升变比对、消歧、结果对账、颜色推断、同刻排序、起点 FEN、
- * 重试行的去留与额度、规范 SAN、批次号格式、结果矛盾拦截）。
+ * 重试行的去留与额度、规范 SAN、批次号格式、结果矛盾拦截，以及表头等级分的
+ * 界限、我的分/对手分各取哪一栏、认不出我执哪边时两个都留空）。
  *
  * 规则层与测试各拷一份到系统临时目录，保持 v1/ 与 tools/ 的相对位置 —— 测试里
  * `require __DIR__ . '/../v1/chess_library_import_core.php'` 才会指向被改坏的
  * 那一份，仓库里的真文件一个字都不动。
  *
- * 退出码：0 = 十三处全变红且控制组全绿；1 = 有一处没抓到或控制组不干净。
+ * 退出码：0 = 十七处全变红且控制组全绿；1 = 有一处没抓到或控制组不干净。
  * 这文件不部署：它在 tools/ 下，而只有 v1/ 会同步到服务器的 /api/v1/。
  */
 
@@ -90,6 +91,22 @@ $mutations = [
     ],
     'M13 结果矛盾不拦' => [
         'if (chess_import_result_error($body[\'result\'] ?? null, $header) !== null) {',
+        'if (false) {',
+    ],
+    'M14 等级分越界也收' => [
+        'if (!is_int($value) || $value < 100 || $value > 3000) {',
+        'if (!is_int($value)) {',
+    ],
+    'M15 我的分取了对手那一栏' => [
+        '\'own\' => chess_import_elo($color === \'w\' ? $whiteElo : $blackElo),',
+        '\'own\' => chess_import_elo($whiteElo),',
+    ],
+    'M16 对手分固定取黑方' => [
+        '\'opponent\' => chess_import_elo($color === \'w\' ? $blackElo : $whiteElo),',
+        '\'opponent\' => chess_import_elo($blackElo),',
+    ],
+    'M17 认不出我执哪边也硬分' => [
+        'if ($color !== \'w\' && $color !== \'b\') {',
         'if (false) {',
     ],
     '控制：一个字都不改' => [null, null],

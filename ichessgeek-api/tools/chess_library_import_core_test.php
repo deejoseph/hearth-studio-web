@@ -192,6 +192,38 @@ $assert(count($already['evict']) === 1 && $already['evict'][0]['gameId'] === 'ot
 $assert($already['fit'] === 1 && $already['drop'] === [],
     'the retried row keeps its slot and the fresh game takes the only remaining one');
 
+// 6) 表头等级分：只按表头那两个数和我执哪边推，认不出的数一个都不留
+$assert(chess_import_elo(1500) === 1500, 'a plausible rating is kept');
+$assert(chess_import_elo(100) === 100 && chess_import_elo(3000) === 3000, 'the bounds are inclusive');
+$assert(chess_import_elo(99) === null && chess_import_elo(3001) === null, 'an out-of-range rating is dropped, not clamped');
+$assert(chess_import_elo('1500') === null && chess_import_elo(1500.0) === null && chess_import_elo(null) === null,
+    'only integers count: a string or float rating is not guessed at');
+
+$asWhite = chess_import_ratings(1500, 1650, 'w');
+$assert($asWhite['own'] === 1500 && $asWhite['opponent'] === 1650, 'playing White: the white Elo is mine, the black one is the opponent');
+$asBlack = chess_import_ratings(1500, 1650, 'b');
+$assert($asBlack['own'] === 1650 && $asBlack['opponent'] === 1500, 'playing Black: the black Elo is mine, the white one is the opponent');
+$noSide = chess_import_ratings(1500, 1650, null);
+$assert($noSide['own'] === null && $noSide['opponent'] === null,
+    'without a known side both stay empty — guessing would file the opponent rating as mine');
+$half = chess_import_ratings(1500, null, 'w');
+$assert($half['own'] === 1500 && $half['opponent'] === null, 'one missing header rating does not take the other down');
+
+// 整局里：等级分跟着推断出来的颜色走，不采信客户端报的那一边；也不进存档 payload。
+$rated = chess_library_import_game($body(['whiteElo' => 1500, 'blackElo' => 1650, 'color' => 'b']), 'edward dee');
+$assert(($rated['ratings']['own'] ?? null) === 1500 && ($rated['ratings']['opponent'] ?? null) === 1650,
+    'ratings follow the inferred side (Edward is White), not the colour the client claimed');
+$assert(!array_key_exists('whiteElo', $rated['game']) && !array_key_exists('blackElo', $rated['game']),
+    'ratings never ride along in the stored payload');
+$assert(chess_library_validate(json_decode(json_encode($rated['game']), true)) === $rated['game'],
+    'a rated import still survives a JSON round trip');
+$anonymous = chess_library_import_game($body(['white' => 'A', 'black' => 'B', 'whiteElo' => 1500, 'blackElo' => 1650]), 'edward dee');
+$assert(($anonymous['ratings']['own'] ?? null) === null && ($anonymous['ratings']['opponent'] ?? null) === null,
+    'when the side cannot be inferred, neither rating is recorded');
+$unrated = chess_library_import_game($body(), 'edward dee');
+$assert(($unrated['ratings']['own'] ?? null) === null && ($unrated['ratings']['opponent'] ?? null) === null,
+    'a file without Elo tags imports fine with both ratings empty');
+
 if ($failures) {
     fwrite(STDERR, implode("\n", $failures) . "\n");
     exit(1);
