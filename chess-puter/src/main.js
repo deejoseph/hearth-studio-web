@@ -2184,6 +2184,16 @@ function restoreGame() {
 
 const boardView = new BoardView(els.board, { onSquarePress, onDrop, onSquareActivate });
 
+// 先摆子再等账号：完整首绘走 startApp()，而那要等 account.ready（账号请求慢时
+// 能拖到 30 秒超时），这期间棋盘不该空着。startApp() 之后会按存档/模式重绘一次。
+boardView.render({
+  board: game.board(),
+  selected: null,
+  targets: NO_TARGETS,
+  lastMove: null,
+  checkSquare: null,
+});
+
 const annotationOverlay = new AnnotationOverlay(els.boardFrame, {
   getFen: () => shownPosition(viewPlies()).fen(),
   getOrientation: () => boardView.orientation,
