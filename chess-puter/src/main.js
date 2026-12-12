@@ -54,7 +54,7 @@ import {
 
 import { Chess, colorOf, START_FEN } from './engine/chess.js';
 import { chooseMove, LEVELS } from './engine/ai.js';
-import { createStockfish, scoreToCentipawns } from './engine/stockfish.js';
+import { createStockfish, scoreToCentipawns, uciToMove } from './engine/stockfish.js';
 import { canAnalyze, evalPercent, formatLine, formatScore, pvToSan } from './game/analysis.js';
 import { BoardView, pieceUrl, pieceLabel } from './ui/boardView.js';
 import { AnnotationOverlay } from './ui/annotations.js';
@@ -394,6 +394,13 @@ let soundEnabled = true;
 let thinking = false;
 let thinkingLevel = null; // level the in-flight search actually uses
 let aiToken = 0;
+// The play engine is separate from the analysis one: the play levels run it
+// strength-limited, and a shared worker would let an analysis request stop a
+// move the player is waiting on. It starts only when someone picks a level
+// that needs it, and is closed when they pick one that does not.
+let playEngine = null;
+let playEngineStarting = null;
+let playEngineToken = 0;
 let selected = null;
 let targets = new Map();
 let pendingToggleOff = false;
@@ -1333,6 +1340,7 @@ function announceReview() {
 const ANALYSIS_TITLE = '用 Stockfish 分析棋盘上的局面';
 const ANALYSIS_BLOCKED_TITLE = '在线对弈进行中不能分析 —— 等这一局结束再复盘。';
 const ENGINE_LOAD_NOTE = '正在装载分析引擎……';
+const PLAY_ENGINE_START_NOTE = '正在启动引擎……';
 const ENGINE_FAIL_NOTE = '分析引擎没能加载 —— 下棋不受影响，稍后再按一下试试。';
 /** What an ended position is called, in the one word the panel has room for. */
 const END_TERM = {
@@ -3535,21 +3543,43 @@ function attemptMove(from, to, { animate }) {
     if (mode === 'class' && (
       !classSession.isTeacher || classRequestOut || classSentBranch || classSentSan
     )) return;
-    const played = shownPosition(viewPlies()).move({ from, to });
-    if (!played) {
+    // 到了底线同样要问升变：变化里的一手和正下的一手是同一副规则，
+    // 只是这盘局面的行棋方要从棋盘上那份局面取，不是 live 那一盘。
+    const position = shownPosition(viewPlies());
+    const candidates = position.moves({ square: from }).filter((m) => m.to === to);
+    if (candidates.length === 0) {
       clearSelection();
       renderAll();
       return;
     }
-    const view = getActiveBranch();
-    const path = view?.path ?? [];
-    const ply = view?.ply ?? viewPlies();
-    const changed = recordBranchMove(played.san);
-    if (mode === 'class' && changed) sendClassBranch({ path, ply, san: played.san });
-    if (changed) saveOpenArchive();
-    clearSelection();
-    renderAll();
-    announceReview();
+    const commit = (promotion) => {
+      const played = position.move({ from, to, promotion });
+      if (!played) {
+        clearSelection();
+        renderAll();
+        return;
+      }
+      const view = getActiveBranch();
+      const path = view?.path ?? [];
+      const ply = view?.ply ?? viewPlies();
+      const changed = recordBranchMove(played.san);
+      if (mode === 'class' && changed) sendClassBranch({ path, ply, san: played.san });
+      if (changed) saveOpenArchive();
+      clearSelection();
+      renderAll();
+      announceReview();
+    };
+    if (candidates[0].promotion) {
+      askPromotion(position.turn()).then((promotion) => {
+        if (promotion) commit(promotion);
+        else {
+          clearSelection();
+          renderAll();
+        }
+      });
+    } else {
+      commit('q');
+    }
     return;
   }
 
@@ -3635,7 +3665,7 @@ function computerTurn() {
   thinkingLevel = level;
   renderAll();
   const token = ++aiToken;
-  chooseMove(game, thinkingLevel).then((reply) => {
+  chooseComputerMove(thinkingLevel).then((reply) => {
     if (token !== aiToken || mode !== 'computer') return;
     thinking = false;
     if (!reply) {
@@ -3658,7 +3688,96 @@ function computerTurn() {
       const status = game.status();
       if (status.over) showEnd(describeEnd(status));
     });
+  }).catch((error) => {
+    if (token !== aiToken || mode !== 'computer') return;
+    thinking = false;
+    // 换难度或重开一局会把这次搜索从引擎脚下抽走；按现在的设置再想一手，
+    // 别把棋盘停在电脑该走的位置上。
+    if (error?.reason === 'disposed' || error?.reason === 'superseded') {
+      computerTurn();
+      return;
+    }
+    // 专家/大师要的那台引擎没起来（Worker 被挡、wasm 下载失败……）。退回
+    // 高级，并且把选择器也换掉：卡片写着「专家」却走高级的棋更糟。坏掉的
+    // 控制器一起丢掉，下次再选专家是从头启动，而不是对着死掉的 Worker 干等。
+    if (LEVELS[level]?.engine === 'stockfish') {
+      const failed = LEVELS[level].label;
+      closePlayEngine();
+      level = 'hard';
+      els.levelSelect.value = level;
+      saveSettings();
+      showToast(`${failed}引擎没能启动，已切回【高级】。`);
+      computerTurn();
+      return;
+    }
+    renderAll();
   });
+}
+
+/** 前三档在本地搜索；专家和大师交给页面里那台 Stockfish。 */
+function chooseComputerMove(levelId) {
+  const cfg = LEVELS[levelId];
+  if (cfg?.engine === 'stockfish') return chooseStockfishMove(levelId);
+  return chooseMove(game, levelId);
+}
+
+/**
+ * 让 Stockfish 走一手。整盘棋的走法一起交给它，重复局面它才看得见；
+ * UCI_LimitStrength 把强度压在档位对应的等级分上，而不是让它全力下。
+ */
+function chooseStockfishMove(levelId) {
+  const cfg = LEVELS[levelId];
+  return ensurePlayEngine()
+    .then((controller) => controller.analyze({
+      fen: gameOrigin,
+      moves: game.history().map((m) => m.from + m.to + (m.promotion || '')),
+      options: { UCI_LimitStrength: 'true', UCI_Elo: String(cfg.elo) },
+      movetime: cfg.movetime,
+      multipv: 1,
+    }))
+    .then((result) => uciToMove(result.bestmove));
+}
+
+/** 对弈引擎用到时才加载；加载期间把百分比写在电脑那张卡片上。 */
+function ensurePlayEngine() {
+  if (playEngine) return Promise.resolve(playEngine);
+  if (!playEngineStarting) {
+    const token = playEngineToken;
+    playEngineStarting = createStockfish({
+      hashMb: 16,
+      onProgress: paintPlayEngineProgress,
+    }).then((controller) => {
+      // 下载期间玩家换了难度：这台控制器已经没人要了，别留在后台占内存。
+      if (token !== playEngineToken) {
+        controller.dispose();
+        throw Object.assign(new Error('play engine closed'), { reason: 'disposed' });
+      }
+      playEngine = controller;
+      playEngineStarting = null;
+      return controller;
+    }).catch((error) => {
+      if (token === playEngineToken) playEngineStarting = null;
+      throw error;
+    });
+  }
+  return playEngineStarting;
+}
+
+function paintPlayEngineProgress(progress) {
+  if (!thinking || mode !== 'computer' || !thinkingLevel) return;
+  const cfg = LEVELS[thinkingLevel];
+  if (!cfg) return;
+  const pct = progress?.percent ? Math.min(99, Math.round(progress.percent * 100)) : 0;
+  els.topCaption.textContent = pct
+    ? `${cfg.label} · 正在下载引擎 ${pct}%`
+    : `${cfg.label} · ${PLAY_ENGINE_START_NOTE}`;
+}
+
+function closePlayEngine() {
+  playEngineToken++;
+  if (playEngine) playEngine.dispose();
+  playEngine = null;
+  playEngineStarting = null;
 }
 
 /**
@@ -3675,8 +3794,9 @@ function showMove(from, to, done) {
 /* Promotion dialog                                                    */
 /* ------------------------------------------------------------------ */
 
-function askPromotion() {
-  const mover = game.turn(); // promotion is asked before the move commits
+function askPromotion(mover = game.turn()) {
+  // 正常下棋是在落子前问，game.turn() 就是兵的主人；复盘支线走的是棋盘上
+  // 摆着的那个局面，它和 live 那一盘未必轮到同一方，所以由调用方传进来。
   for (const button of els.promoDialog.querySelectorAll('[data-promo]')) {
     const piece = button.dataset.promo;
     button.querySelector('img').src = pieceUrl(
@@ -5137,18 +5257,40 @@ function answerClassQuestion(from, to) {
   }
   // 用提问那一刻快照的那份局面判合法性（服务端也是拿它判的），不碰主线：shownPosition
   // 在看主线末尾时返回的就是 game 本身，在那上面走一步会把主线改掉。
-  const played = new Chess(classAskLive.fen).move({ from, to }); // 升变按后，和分析支线同一口径
-  if (!played) {
+  const position = new Chess(classAskLive.fen);
+  const candidates = position.moves({ square: from }).filter((m) => m.to === to);
+  if (candidates.length === 0) {
     clearSelection();
     renderAll();
     return;
   }
-  if (!recordAnswerLine(classAskLive.ply, played.san, ownAnswerCredit())) return;
-  classSentAnswer = branchKey({ path: [], ply: classAskLive.ply, san: played.san });
-  classSentAt = Date.now();
-  clearSelection();
-  renderAll();
-  sendClassAnswer(played.san);
+  const submit = (promotion) => {
+    const played = position.move({ from, to, promotion });
+    if (!played) {
+      clearSelection();
+      renderAll();
+      return;
+    }
+    if (!recordAnswerLine(classAskLive.ply, played.san, ownAnswerCredit())) return;
+    classSentAnswer = branchKey({ path: [], ply: classAskLive.ply, san: played.san });
+    classSentAt = Date.now();
+    clearSelection();
+    renderAll();
+    sendClassAnswer(played.san);
+  };
+  if (candidates[0].promotion) {
+    // 升变成什么是答案的一部分：交上去的就是学生选的那一手。
+    askPromotion(position.turn()).then((promotion) => {
+      if (promotion) {
+        submit(promotion);
+      } else {
+        clearSelection();
+        renderAll();
+      }
+    });
+  } else {
+    submit('q');
+  }
 }
 
 /** 交答案走的就是"走一步"那个请求：服务端在提问生效时自己把它记成署名支线。 */
@@ -5565,7 +5707,13 @@ function handleClassProblem(reply) {
  * interface text, so it keeps the English form — the difficulty included, which
  * is why that is spelled out here instead of reading LEVELS' labels.
  */
-const PGN_LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const PGN_LEVEL = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+  expert: 'Expert',
+  master: 'Master',
+};
 
 function pgnNames() {
   if (mode === 'local') return { w: 'Player 1', b: 'Player 2' };
@@ -6010,8 +6158,15 @@ els.classAskBtn.addEventListener('click', askClassQuestion);
 annotationOverlay.onEdit = queueClassBroadcast;
 
 els.levelSelect.addEventListener('change', () => {
+  const wasEngine = LEVELS[level]?.engine === 'stockfish';
   level = els.levelSelect.value;
+  const isEngine = LEVELS[level]?.engine === 'stockfish';
+  // 离开专家/大师就把对弈引擎关掉：它占的内存不小，下次再选会从浏览器缓存
+  // 里重新启动；换到另一个 Stockfish 档位则留着，只是下一手换个等级分。
+  if (wasEngine && !isEngine) closePlayEngine();
   saveSettings();
+  // 要下载引擎的档位现在就下，别等电脑该走棋了才让人对着静止的棋盘等。
+  if (isEngine && mode === 'computer' && playAccess()) ensurePlayEngine().catch(() => {});
   renderAll();
 });
 

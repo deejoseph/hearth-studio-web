@@ -41,6 +41,19 @@ describe('interface language', () => {
     expect(translateText('登录')).toBe('登录');
   });
 
+  it('translates the Stockfish level labels and their captions', () => {
+    setLanguage('en', { persist: false });
+    expect(translateText('专家')).toBe('Expert');
+    expect(translateText('大师')).toBe('Master');
+    expect(translateText('正在启动引擎……')).toBe('Starting engine…');
+    expect(translateText('专家 · 正在启动引擎……')).toBe('Expert · Starting engine…');
+    expect(translateText('大师 · 正在下载引擎 42%')).toBe('Master · Downloading engine 42%');
+    expect(translateText('专家引擎没能启动，已切回【高级】。'))
+      .toBe('The Expert engine failed to start. Switched back to Advanced.');
+    expect(translateText('大师引擎没能启动，已切回【高级】。'))
+      .toBe('The Master engine failed to start. Switched back to Advanced.');
+  });
+
   it('translates every built-in puzzle title, prompt and tag', () => {
     setLanguage('en', { persist: false });
     for (const problem of BASIC_PROBLEMS) {

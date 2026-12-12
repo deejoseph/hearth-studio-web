@@ -95,14 +95,22 @@ const PST = {
 
 /**
  * Search settings per difficulty. The keys are what settings and analytics
- * store, so treat them as stable; `label` is only ever shown to a player (the
- * level caption on the computer's card) and must match the picker in
- * index.html.
+ * store, so treat the keys as stable; `label` is only ever shown to a player
+ * (the level caption on the computer's card) and must match the picker
+ * in index.html.
+ *
+ * The two top levels are not searched here: they hand the position to the
+ * Stockfish engine the analysis panel already loads, limited with
+ * UCI_LimitStrength to `elo`. A depth-4/5 search of this evaluation would
+ * still play naively, while the same wasm is strong enough to stretch a
+ * club player and already cached by anyone who has opened analysis.
  */
 export const LEVELS = {
   easy: { depth: 1, window: 150, quiescence: false, label: '入门' },
   medium: { depth: 2, window: 40, quiescence: true, label: '中级' },
   hard: { depth: 3, window: 0, quiescence: true, label: '高级' },
+  expert: { engine: 'stockfish', elo: 1700, movetime: 600, label: '专家' },
+  master: { engine: 'stockfish', elo: 2200, movetime: 1000, label: '大师' },
 };
 
 /** Manhattan distance from the middle of the board: 0 centrally, 6 in a corner. */

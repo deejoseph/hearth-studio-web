@@ -129,6 +129,9 @@ export function createStockfish({ onProgress, onError, hashMb = DEFAULT_HASH_MB 
   let booted = false;
   let searching = false;
   let activeMultipv = null;
+  // Options already sent, so a strength-limited play level does not repeat its
+  // setoption on every move. Keyed by UCI name, valued as the string sent.
+  const activeOptions = new Map();
   // The search the engine is answering: last report per line, kept so the
   // result is the deepest reading of each even when the caller stopped early.
   let current = null;
@@ -195,7 +198,16 @@ export function createStockfish({ onProgress, onError, hashMb = DEFAULT_HASH_MB 
       send(`setoption name MultiPV value ${request.multipv}`);
       activeMultipv = request.multipv;
     }
-    send(`position fen ${request.fen}`);
+    for (const [name, value] of Object.entries(request.options)) {
+      const text = String(value);
+      if (activeOptions.get(name) === text) continue;
+      send(`setoption name ${name} value ${text}`);
+      activeOptions.set(name, text);
+    }
+    // A play session passes the whole game so the engine can see repetitions;
+    // an analysis call passes none and works from the FEN alone.
+    const moves = request.moves.length ? ` moves ${request.moves.join(' ')}` : '';
+    send(`position fen ${request.fen}${moves}`);
     send(request.movetime ? `go movetime ${request.movetime}` : `go depth ${request.depth}`);
   }
 
@@ -233,15 +245,30 @@ export function createStockfish({ onProgress, onError, hashMb = DEFAULT_HASH_MB 
 
   return ready.then(() => ({
     /**
-     * Analyze one position. `onInfo` sees each depth report as it arrives so the
-     * bar can move while the search deepens; the promise settles with the deepest
-     * report per line and the move the engine chose.
+     * Analyze one position, or pick a move in it. `onInfo` sees each depth
+     * report as it arrives so the bar can move while the search deepens; the
+     * promise settles with the deepest report per line and the move the engine
+     * chose.
+     *
+     * `moves` is the game's UCI history from `fen` to the position being asked
+     * about, which a play session needs so the engine can see repetitions.
+     * `options` are UCI setoptions applied before this search (the play levels
+     * use it to limit strength); anything already set to the same value is not
+     * sent again.
      */
-    analyze({ fen, depth, movetime = depth ? null : DEFAULT_MOVETIME_MS, multipv = DEFAULT_MULTIPV, onInfo }) {
+    analyze({
+      fen,
+      moves = [],
+      options = {},
+      depth,
+      movetime = depth ? null : DEFAULT_MOVETIME_MS,
+      multipv = DEFAULT_MULTIPV,
+      onInfo,
+    }) {
       if (disposed) {
         return Promise.reject(Object.assign(new Error('engine closed'), { reason: 'disposed' }));
       }
-      const request = { fen, depth, movetime, multipv, onInfo, lines: new Map() };
+      const request = { fen, moves, options, depth, movetime, multipv, onInfo, lines: new Map() };
       return new Promise((resolve, reject) => {
         request.resolve = resolve;
         request.reject = reject;

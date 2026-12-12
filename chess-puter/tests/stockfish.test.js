@@ -311,6 +311,42 @@ describe('createStockfish', () => {
     await second;
   });
 
+  it('hands a play search the game history so repetitions are visible', async () => {
+    const { api, worker } = await booted();
+    const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const promise = api.analyze({
+      fen: start,
+      moves: ['e2e4', 'e7e5', 'g1f3'],
+      options: { UCI_LimitStrength: 'true', UCI_Elo: '1700' },
+      movetime: 600,
+      multipv: 1,
+    });
+    expect(worker.commands.slice(-5)).toEqual([
+      'setoption name MultiPV value 1',
+      'setoption name UCI_LimitStrength value true',
+      'setoption name UCI_Elo value 1700',
+      `position fen ${start} moves e2e4 e7e5 g1f3`,
+      'go movetime 600',
+    ]);
+    worker.emit(BESTMOVE);
+    await promise;
+  });
+
+  it('does not repeat a strength option already set', async () => {
+    const { api, worker } = await booted();
+    const play = () =>
+      api.analyze({ fen: ITALIAN, options: { UCI_Elo: '2200' }, movetime: 1000, multipv: 1 });
+    const first = play();
+    worker.emit(BESTMOVE);
+    await first;
+
+    const before = worker.commands.length;
+    const second = play();
+    expect(worker.commands.slice(before)).toEqual([`position fen ${ITALIAN}`, 'go movetime 1000']);
+    worker.emit(BESTMOVE);
+    await second;
+  });
+
   it('interrupts a running search and starts the new position once it answers', async () => {
     const { api, worker } = await booted();
     const first = api.analyze({ fen: ITALIAN, movetime: 3000 });

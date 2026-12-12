@@ -17,12 +17,22 @@ describe('evaluation', () => {
 
 describe('findBestMove', () => {
   it('returns a legal move from the start position at every level', () => {
-    for (const level of Object.keys(LEVELS)) {
+    // Expert and master are played by Stockfish; findBestMove only searches the
+    // levels that carry a depth.
+    const levels = Object.keys(LEVELS).filter((key) => !LEVELS[key].engine);
+    expect(levels).toEqual(['easy', 'medium', 'hard']);
+    for (const level of levels) {
       const game = new Chess();
       const move = findBestMove(game, level);
       expect(game.move(move)).not.toBe(null);
       game.undo();
     }
+  });
+
+  it('keeps the Stockfish levels ordered above the searched ones', () => {
+    expect(LEVELS.expert.engine).toBe('stockfish');
+    expect(LEVELS.master.engine).toBe('stockfish');
+    expect(LEVELS.expert.elo).toBeLessThan(LEVELS.master.elo);
   });
 
   it('returns null when the game is over', () => {
