@@ -2678,20 +2678,18 @@ button.pgn-adopt:focus-visible {
   font-size: 13px;
 }
 
-/* Stockfish's reading of the position the board is showing. 跟棋谱一样贴在棋盘
-   列里、排在棋谱正下方：走法卡只有 280px，下完的棋谱一长，分析区就沉到走法
-   底下看不见。复盘报告再往下排（见 review-sheet）。 */
+/* Stockfish's reading of the position the board is showing, pinned to the
+   bottom of the moves card: this is where the eye is when clicking through
+   variations. flex:none keeps it from being crushed; the move list above it
+   scrolls internally, so a long game can never push it out of sight. */
 .analysis {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 8px;
-  width: min(100%, 680px);
-  padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-card);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 .opening-row {
@@ -5359,6 +5357,13 @@ html[lang="en"] .coach-photo-cell.broken::after {
   /* 棋盘列不再是尺寸容器，cqh 算不出列高，改用窗口高度定棋盘。 */
   body.review-open .board-frame {
     width: min(100%, calc(100dvh - 260px));
+  }
+
+  /* 分析区钉在走法卡底部，靠列表自己滚给它让位。学习卡展开时卡片高度不够，
+     列表至少留这么高，剩下的差额由卡片自身滚动兜底，别把列表压成一条线。
+     空列表不能占这个高度，否则「还没有走法」上面会空一块。 */
+  .move-list:not(:empty) {
+    min-height: 96px;
   }
 }
 

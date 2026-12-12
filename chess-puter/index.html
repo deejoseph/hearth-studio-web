@@ -238,6 +238,22 @@
             </p>
             <ol class="move-list" id="move-list"></ol>
             <p class="moves-empty" id="moves-empty">还没有走法 —— 白方先走。</p>
+            <!-- 引擎招法就贴在走法列表下面：复盘点支线时眼睛在左栏，分析区不能跑到
+                 棋盘列去。卡片是 flex 列，列表自己滚、分析区固定在卡底，长棋谱
+                 再长也压不掉它；窄屏卡片按自然高度排，分析区自然跟在列表后面。 -->
+            <section class="analysis hidden" id="analysis-panel" aria-label="引擎分析与开局">
+              <div class="opening-row" id="opening-row">
+                <span class="opening-label">开局</span>
+                <span class="opening-code" id="opening-code">—</span>
+                <span class="opening-name" id="opening-name">标准开局</span>
+              </div>
+              <div class="eval-row">
+                <div class="eval-bar" aria-hidden="true"><span class="eval-fill" id="eval-fill"></span></div>
+                <span class="eval-score" id="eval-score"></span>
+              </div>
+              <ol class="eval-lines" id="eval-lines"></ol>
+              <p class="eval-note" id="eval-note"></p>
+            </section>
           </section>
         </aside>
 
@@ -302,21 +318,8 @@
             </div>
             <div class="pgn-body" id="pgn-body"></div>
           </section>
-          <!-- 引擎分析与复盘报告都放在棋盘列：走法卡只有 280px，下完的棋谱一长，
-               分析区就沉到走法底下看不见；复盘报告放在最后，先看棋盘、棋谱和引擎招法。 -->
-          <section class="analysis hidden" id="analysis-panel" aria-label="引擎分析与开局">
-            <div class="opening-row" id="opening-row">
-              <span class="opening-label">开局</span>
-              <span class="opening-code" id="opening-code">—</span>
-              <span class="opening-name" id="opening-name">标准开局</span>
-            </div>
-            <div class="eval-row">
-              <div class="eval-bar" aria-hidden="true"><span class="eval-fill" id="eval-fill"></span></div>
-              <span class="eval-score" id="eval-score"></span>
-            </div>
-            <ol class="eval-lines" id="eval-lines"></ol>
-            <p class="eval-note" id="eval-note"></p>
-          </section>
+          <!-- 复盘报告放在棋盘下方而不是左侧走法卡里：那一栏只有 280px，评估曲线
+               挤成一条看不清起伏，多分支棋谱和教练的批注更放不下。 -->
           <section class="review-progress-section hidden" id="review-progress-section">
             <div id="review-progress-container"></div>
           </section>
