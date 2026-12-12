@@ -2678,15 +2678,20 @@ button.pgn-adopt:focus-visible {
   font-size: 13px;
 }
 
-/* Stockfish's reading of the position the board is showing */
+/* Stockfish's reading of the position the board is showing. 跟棋谱一样贴在棋盘
+   列里、排在棋谱正下方：走法卡只有 280px，下完的棋谱一长，分析区就沉到走法
+   底下看不见。复盘报告再往下排（见 review-sheet）。 */
 .analysis {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  width: min(100%, 680px);
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
 }
 
 .opening-row {
@@ -5330,6 +5335,19 @@ html[lang="en"] .coach-photo-cell.broken::after {
     overflow-y: auto;
     overscroll-behavior-y: contain;
     scrollbar-gutter: stable;
+  }
+
+  /* 正文整页滚，左栏自己钉住：复盘报告把主区拉长后，翻走法要是跟着整页滚，
+     棋盘就跟着滑出屏幕。钉在视口里、内部滚动，棋盘不动也能翻完整局。
+     滚动容器从顶栏下面才开始，高度得减掉顶栏那 72px，否则栏底探出视口，
+     走法最后几行会被屏幕边缘吃掉：72 顶栏 + 12 布局上内距 + 12 视口间距
+     + 12 底部余量。 */
+  body.review-open .sidebar-left {
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    height: calc(100dvh - 108px);
+    overflow-y: auto;
   }
 
   body.review-open .board-column {
